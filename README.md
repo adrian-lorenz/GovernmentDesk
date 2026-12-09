@@ -1,10 +1,10 @@
 <!--
-SPDX-FileCopyrightText: 2026 GovDesk-Mitwirkende
+SPDX-FileCopyrightText: 2026 GovernmentDesk-Mitwirkende
 
 SPDX-License-Identifier: EUPL-1.2
 -->
 
-# GovDesk
+# GovernmentDesk
 
 <p align="center">
   <strong>Souveräne KI für die öffentliche Verwaltung.</strong><br>
@@ -19,20 +19,20 @@ SPDX-License-Identifier: EUPL-1.2
   <img alt="Keine Telemetrie" src="https://img.shields.io/badge/Telemetrie-keine-0f7b6c">
 </p>
 
-![GovDesk: wiederverwendbare RAG- und Modellchat-Profile](docs/screenshots/chat-profiles.jpg)
+![GovernmentDesk: wiederverwendbare RAG- und Modellchat-Profile](docs/screenshots/chat-profiles.jpg)
 
-GovDesk ist eine Open-Source-Plattform für Behörden und öffentliche Einrichtungen,
+GovernmentDesk ist eine Open-Source-Plattform für Behörden und öffentliche Einrichtungen,
 die generative KI nicht als Blackbox betreiben wollen. Dokumente und externe Quellen
 werden projektbezogen verarbeitet, lokal eingebettet und in Chats mit anklickbaren
 Belegen nutzbar gemacht. Modelle können vollständig über Ollama laufen; alternativ
 lassen sich kontrolliert OpenAI-kompatible Endpunkte anbinden.
 
-> **Projektstatus:** GovDesk wird aktiv entwickelt. Die Kernstrecke von Ingestion,
+> **Projektstatus:** GovernmentDesk wird aktiv entwickelt. Die Kernstrecke von Ingestion,
 > Retrieval und Quellenprüfung bis zu Rollen, Administration und Betrieb ist
 > funktionsfähig; vor einem Produktionseinsatz sind eigene Sicherheits-, Datenschutz-
 > und Lasttests erforderlich.
 
-## Warum GovDesk?
+## Warum GovernmentDesk?
 
 | | |
 |---|---|
@@ -103,7 +103,7 @@ Chunks vorab prüfen und inkrementell synchronisieren.
 ## Schnellstart
 
 ```bash
-cp .env.example .env    # Werte anpassen (mindestens GOVDESK_SECRET_KEY)
+cp .env.example .env    # Werte anpassen (mindestens GovernmentDesk_SECRET_KEY)
 docker compose up -d --wait
 # Erststart: http://localhost:8000 → Einrichtungs-Wizard
 ```
@@ -129,16 +129,16 @@ Alle weiteren Kommandos zeigt `make hilfe` (u. a. `make seed` für Demo-Daten,
 ```bash
 uv sync
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres qdrant reranker
-uv run govdesk migrate
-uv run govdesk serve --reload       # App auf http://localhost:8000
-uv run govdesk worker               # Job-Worker (zweites Terminal)
+uv run GovernmentDesk migrate
+uv run GovernmentDesk serve --reload       # App auf http://localhost:8000
+uv run GovernmentDesk worker               # Job-Worker (zweites Terminal)
 ```
 
 ## Betrieb (Produktion)
 
 ### Reverse-Proxy & TLS
 
-GovDesk gehört hinter einen TLS-terminierenden Reverse-Proxy. Für SSE-Streaming
+GovernmentDesk gehört hinter einen TLS-terminierenden Reverse-Proxy. Für SSE-Streaming
 (Chat) muss Response-Buffering aus sein — nginx-Beispiel:
 
 ```nginx
@@ -151,7 +151,7 @@ location / {
 }
 ```
 
-`GOVDESK_COOKIE_SECURE=true` setzen (Standard) und `GOVDESK_SECRET_KEY`
+`GovernmentDesk_COOKIE_SECURE=true` setzen (Standard) und `GovernmentDesk_SECRET_KEY`
 mit `python3 -c "import secrets; print(secrets.token_urlsafe(48))"` erzeugen.
 
 ### Modelle vorab laden / Offline-Betrieb
@@ -187,21 +187,21 @@ services:
 ### Keycloak / SSO
 
 ```bash
-GOVDESK_OIDC_ENABLED=true
-GOVDESK_OIDC_ISSUER=https://keycloak.example.de/realms/behoerde
-GOVDESK_OIDC_CLIENT_ID=govdesk
-GOVDESK_OIDC_CLIENT_SECRET=…
-#GOVDESK_LOCAL_LOGIN_ENABLED=false   # nur SSO zulassen
+GovernmentDesk_OIDC_ENABLED=true
+GovernmentDesk_OIDC_ISSUER=https://keycloak.example.de/realms/behoerde
+GovernmentDesk_OIDC_CLIENT_ID=GovernmentDesk
+GovernmentDesk_OIDC_CLIENT_SECRET=…
+#GovernmentDesk_LOCAL_LOGIN_ENABLED=false   # nur SSO zulassen
 ```
 
-Redirect-URI im Keycloak-Client: `https://govdesk.example.de/auth/oidc/callback`.
+Redirect-URI im Keycloak-Client: `https://GovernmentDesk.example.de/auth/oidc/callback`.
 Zum Ausprobieren: `docker compose --profile keycloak up -d` startet ein
 Keycloak mit Demo-Realm (siehe `deploy/keycloak/`).
 
 ### Headless-Administration
 
 ```bash
-docker compose exec app govdesk createadmin --username admin   # ohne Wizard
+docker compose exec app GovernmentDesk createadmin --username admin   # ohne Wizard
 ./scripts/smoke_test.sh                                        # End-to-End-Check
 ```
 
@@ -212,7 +212,7 @@ Text-Embeddings-Inference (Reranker) · Docker Compose
 
 ## Mitmachen
 
-GovDesk ist bewusst als Open-Source-Baustein für souveräne Verwaltungs-KI angelegt.
+GovernmentDesk ist bewusst als Open-Source-Baustein für souveräne Verwaltungs-KI angelegt.
 Fehlerberichte, Ideen für weitere Fach-Connectoren, Dokumentation und Pull Requests
 sind willkommen. Vor größeren Änderungen empfiehlt sich ein Issue, damit Architektur
 und Sicherheitsanforderungen früh abgestimmt werden können.
