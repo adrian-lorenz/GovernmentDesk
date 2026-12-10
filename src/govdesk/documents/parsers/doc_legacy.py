@@ -19,12 +19,17 @@ from govdesk.documents.parsers.docx import DocxParser
 
 
 class DocLegacyParser:
+    def __init__(self, *, enabled: bool | None = None) -> None:
+        self._enabled = enabled
+
     def parse(self, data: bytes) -> ParsedDocument:
-        if not get_settings().enable_doc_convert:
+        enabled = get_settings().enable_doc_convert if self._enabled is None else self._enabled
+        if not enabled:
             raise UnsupportedFormatError(
                 "Das alte .doc-Format wird in dieser Installation nicht unterstützt. "
                 "Bitte speichern Sie die Datei als DOCX oder PDF und laden Sie sie erneut hoch. "
-                "(Administratoren: GOVDESK_ENABLE_DOC_CONVERT=true aktiviert die Konvertierung.)"
+                "(Administratoren: unter Einstellungen → System & Dienste oder "
+                "GOVDESK_ENABLE_DOC_CONVERT=true aktivierbar.)"
             )
         soffice = shutil.which("soffice") or shutil.which("libreoffice")
         if soffice is None:

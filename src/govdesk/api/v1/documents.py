@@ -7,13 +7,15 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from govdesk.api.schemas import DocumentListOut, DocumentOut
 from govdesk.auth.apikey import ApiProject, require_api_key
 from govdesk.core.audit import audit
+from govdesk.core.ratelimit import limiter
+from govdesk.core.uploads import UploadTooLargeError, read_upload_limited
 from govdesk.db.models import ApiKey, Document, DocumentSource
 from govdesk.db.session import get_db
 from govdesk.documents.parsers.base import UnsupportedFormatError
@@ -34,10 +36,14 @@ MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 
 
 @router.post("", response_model=DocumentOut, status_code=201, summary="Dokument hochladen")
-async def api_upload(project: ApiProject, key: WriteKey, db: Db, datei: UploadFile) -> Document:
-    data = await datei.read()
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="Datei größer als 100 MB")
+@limiter.limit("30/minute")
+async def api_upload(
+    request: Request, project: ApiProject, key: WriteKey, db: Db, datei: UploadFile
+) -> Document:
+    try:
+        data = await read_upload_limited(datei, MAX_UPLOAD_BYTES)
+    except UploadTooLargeError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
     try:
         document = await create_document(
             db,

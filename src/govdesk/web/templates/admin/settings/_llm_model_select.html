@@ -1,0 +1,60 @@
+{# SPDX-FileCopyrightText: 2026 GovDesk-Mitwirkende #}
+{# SPDX-License-Identifier: EUPL-1.2 #}
+<div class="gd-stack">
+  {% if retrieval is not none %}
+    {% if retrieval.ok %}
+    <p class="kern-body--small gd-success-text">
+      <i aria-hidden="true">check_circle</i> {{ retrieval.detail }}
+    </p>
+    {% else %}
+    <p class="kern-body--small gd-error-text">
+      <i aria-hidden="true">error</i> {{ retrieval.detail }}
+    </p>
+    {% endif %}
+  {% elif spec.api_key_required and not pcfg.has_api_key %}
+    <p class="kern-hint">
+      API-Schlüssel eintragen und auf <strong>Verbindung testen &amp; Modelle abrufen</strong> klicken,
+      um die verfügbaren Modelle von {{ spec.name }} zu laden.
+    </p>
+  {% endif %}
+
+  {% set model_ids = models | map(attribute='id') | list %}
+  {% if models %}
+    {% if models | length > 10 %}
+    <div class="kern-form-input">
+      <label class="kern-label" for="ki-llm-model-filter">Modelle filtern ({{ models | length }} verfügbar)</label>
+      <input class="kern-form-input__input" type="search" id="ki-llm-model-filter"
+             placeholder="Modellname suchen …"
+             data-gd-model-filter="#ki-llm-model"
+             autocomplete="off">
+    </div>
+    {% endif %}
+    <div class="kern-form-input">
+      <label class="kern-label" for="ki-llm-model">Standard-Chatmodell ({{ spec.name }})</label>
+      <div class="kern-form-input__select-wrapper">
+        <select class="kern-form-input__select" id="ki-llm-model" name="llm_model">
+          {% for m in models %}
+          <option value="{{ m.id }}" {% if m.id == selected_model %}selected{% endif %}>{{ m.display_label }}</option>
+          {% endfor %}
+          {% if selected_model and selected_model not in model_ids %}
+          <option value="{{ selected_model }}" selected>{{ selected_model }} (aktuell konfiguriert, nicht in Liste)</option>
+          {% endif %}
+        </select>
+      </div>
+      <p class="kern-hint">
+        Die Modellliste wurde live über <code>{{ spec.models_endpoint_hint }}</code> abgerufen.
+      </p>
+    </div>
+  {% else %}
+    <div class="kern-form-input">
+      <label class="kern-label" for="ki-llm-model">Standard-Chatmodell ({{ spec.name }})</label>
+      <input class="kern-form-input__input" type="text" id="ki-llm-model" name="llm_model"
+             value="{{ selected_model or '' }}"
+             placeholder="Erst Modelle abrufen oder Modell-ID manuell eintragen">
+      <p class="kern-hint">
+        Klicken Sie oben auf <strong>Verbindung testen &amp; Modelle abrufen</strong>,
+        um alle verfügbaren Modelle automatisch als Auswahl zu laden.
+      </p>
+    </div>
+  {% endif %}
+</div>

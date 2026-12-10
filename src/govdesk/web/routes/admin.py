@@ -5,6 +5,7 @@
 """Admin-Bereich: Nutzerverwaltung und Plattform-Einstellungen."""
 
 import uuid
+from dataclasses import replace
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
@@ -18,6 +19,10 @@ from govdesk.core.app_settings import (
     RuntimeConfig,
     get_runtime_config,
     get_setting,
+    save_llm_provider_config,
+    save_oidc_settings,
+    save_system_env_settings,
+    set_encrypted_setting,
     set_setting,
 )
 from govdesk.core.audit import audit
@@ -35,8 +40,20 @@ from govdesk.core.config import get_settings
 from govdesk.core.guardrails import TOPIC_RULES, load_guardrails
 from govdesk.core.password_policy import load_policy
 from govdesk.core.password_policy import validate as validate_password
+from govdesk.core.secrets import seal
 from govdesk.db.models import AuditLog, Project, User
-from govdesk.rag.llm import OllamaLLMProvider, OpenAICompatProvider
+from govdesk.rag.llm import (
+    ModelRetrievalResult,
+    all_provider_specs,
+    get_provider_spec,
+    normalize_provider_id,
+    retrieve_models,
+)
+from govdesk.rag.llm_providers import is_local_url, normalize_ollama_base_url, validate_http_url
+from govdesk.rag.model_test import (
+    collect_format_and_size_capabilities,
+    run_model_capability_test,
+)
 from govdesk.rag.reranker import RerankerClient
 from govdesk.rag.vectorstore import VectorStore
 from govdesk.users.service import create_user
@@ -60,7 +77,7 @@ async def _service_status(db: Db, cfg: RuntimeConfig) -> list[dict]:
     except Exception as exc:
         status.append({"name": "PostgreSQL", "ok": False, "detail": str(exc)[:120]})
 
-    store = VectorStore()
+    store = VectorStore(cfg.qdrant_url)
     try:
         qdrant_ok = await store.is_available()
     finally:
@@ -73,11 +90,24 @@ async def _service_status(db: Db, cfg: RuntimeConfig) -> list[dict]:
         }
     )
 
-    try:
-        models = await OllamaLLMProvider(cfg.ollama_base_url, cfg.ollama_api_key).list_models()
-        status.append({"name": "Ollama", "ok": True, "detail": f"{len(models)} Modell(e)"})
-    except Exception as exc:
-        status.append({"name": "Ollama", "ok": False, "detail": str(exc)[:120]})
+    active_cfg = cfg.active_llm_config()
+    active_spec = cfg.active_provider_spec
+    same_local_ollama = cfg.llm_provider == "ollama" and normalize_ollama_base_url(
+        active_cfg.base_url
+    ) == normalize_ollama_base_url(cfg.ollama_base_url)
+
+    ollama_res = await retrieve_models("ollama", cfg.ollama_base_url, cfg.ollama_api_key)
+    status.append(
+        {
+            "name": "Ollama (Chat, Embeddings & OCR)"
+            if same_local_ollama
+            else "Ollama (Embeddings & OCR)",
+            "ok": ollama_res.ok,
+            "detail": (
+                f"{len(ollama_res.models)} Modell(e)" if ollama_res.ok else ollama_res.detail[:120]
+            ),
+        }
+    )
 
     rr_ok = await RerankerClient(cfg.reranker_url).is_available()
     status.append(
@@ -89,20 +119,17 @@ async def _service_status(db: Db, cfg: RuntimeConfig) -> list[dict]:
         }
     )
 
-    if cfg.llm_provider == "openai" and cfg.openai_base_url:
-        try:
-            ext = await OpenAICompatProvider(cfg.openai_base_url, cfg.openai_api_key).list_models()
-            status.append(
-                {
-                    "name": "Externer LLM (OpenAI-kompatibel)",
-                    "ok": True,
-                    "detail": f"{len(ext)} Modell(e)",
-                }
-            )
-        except Exception as exc:
-            status.append(
-                {"name": "Externer LLM (OpenAI-kompatibel)", "ok": False, "detail": str(exc)[:120]}
-            )
+    if not same_local_ollama:
+        llm_res = await retrieve_models(cfg.llm_provider, active_cfg.base_url, active_cfg.api_key)
+        status.append(
+            {
+                "name": f"LLM: {active_spec.name}",
+                "ok": llm_res.ok,
+                "detail": (
+                    f"{len(llm_res.models)} Modell(e)" if llm_res.ok else llm_res.detail[:120]
+                ),
+            }
+        )
 
     return status
 
@@ -287,26 +314,190 @@ async def settings_branding(request: Request, admin: PlatformAdmin, db: Db) -> H
     )
 
 
+async def _provider_panel_context(
+    cfg: RuntimeConfig,
+    provider_id: str,
+    *,
+    auto_retrieve: bool = True,
+) -> dict:
+    """Kontext für das Konfigurations-Panel einer LLM-Schnittstelle inkl. Live-Modellabruf."""
+    pid = normalize_provider_id(provider_id)
+    spec = get_provider_spec(pid)
+    pcfg = cfg.provider_config(pid)
+
+    retrieval: ModelRetrievalResult | None = None
+    if auto_retrieve and pcfg.base_url:
+        can_query = not spec.api_key_required or pcfg.has_api_key or is_local_url(pcfg.base_url)
+        if can_query:
+            retrieval = await retrieve_models(pid, pcfg.base_url, pcfg.api_key)
+
+    models = retrieval.models if (retrieval and retrieval.ok) else []
+    selected_model = pcfg.model or (cfg.default_llm_model if pid == "ollama" else "")
+    return {
+        "spec": spec,
+        "pcfg": pcfg,
+        "retrieval": retrieval,
+        "models": models,
+        "selected_model": selected_model,
+    }
+
+
 @router.get("/settings/ki", response_class=HTMLResponse)
 async def settings_ki(request: Request, admin: PlatformAdmin, db: Db) -> HTMLResponse:
     cfg = await get_runtime_config(db)
-    try:
-        installed = await OllamaLLMProvider(cfg.ollama_base_url, cfg.ollama_api_key).list_models()
-    except Exception:
-        installed = []
-    external_models: list[str] = []
-    if cfg.openai_base_url:
-        try:
-            external_models = await OpenAICompatProvider(
-                cfg.openai_base_url, cfg.openai_api_key
-            ).list_models()
-        except Exception:
-            external_models = []
+    panel = await _provider_panel_context(cfg, cfg.llm_provider, auto_retrieve=True)
+
+    same_local_ollama = cfg.llm_provider == "ollama" and normalize_ollama_base_url(
+        panel["pcfg"].base_url
+    ) == normalize_ollama_base_url(cfg.ollama_base_url)
+    if same_local_ollama and panel["retrieval"] is not None:
+        ollama_models = panel["retrieval"].model_ids
+    else:
+        ollama_res = await retrieve_models("ollama", cfg.ollama_base_url, cfg.ollama_api_key)
+        ollama_models = ollama_res.model_ids
+
+    formats, limits = collect_format_and_size_capabilities(cfg)
     return render(
         request,
         "admin/settings/ki.html",
-        {"cfg": cfg, "installed": installed, "external_models": external_models},
+        {
+            "cfg": cfg,
+            "providers": all_provider_specs(),
+            "ollama_models": ollama_models,
+            "formats": formats,
+            "limits": limits,
+            **panel,
+        },
     )
+
+
+@router.get("/settings/ki/provider-panel", response_class=HTMLResponse)
+async def settings_ki_provider_panel(
+    request: Request,
+    admin: PlatformAdmin,
+    db: Db,
+    llm_provider: str = "ollama",
+) -> HTMLResponse:
+    """HTMX-Partial: Konfigurationsfelder + Live-Modellabruf beim Wechsel der Schnittstelle."""
+    cfg = await get_runtime_config(db)
+    panel = await _provider_panel_context(cfg, llm_provider, auto_retrieve=True)
+    return render(request, "admin/settings/_llm_provider_panel.html", panel)
+
+
+@router.post("/settings/ki/models", response_class=HTMLResponse)
+async def settings_ki_models(
+    request: Request,
+    admin: PlatformAdmin,
+    db: Db,
+    llm_provider: Annotated[str, Form()] = "ollama",
+    llm_base_url: Annotated[str, Form()] = "",
+    llm_api_key: Annotated[str, Form()] = "",
+    llm_api_key_clear: Annotated[bool, Form()] = False,
+    llm_model: Annotated[str, Form()] = "",
+) -> HTMLResponse:
+    """HTMX-Partial: Verbindung testen & verfügbare Modelle live vom Provider abrufen."""
+    cfg = await get_runtime_config(db)
+    pid = normalize_provider_id(llm_provider)
+    spec = get_provider_spec(pid)
+    pcfg = cfg.provider_config(pid)
+
+    effective_key: str | None
+    if llm_api_key_clear:
+        effective_key = None
+    elif llm_api_key.strip():
+        effective_key = llm_api_key.strip()
+    else:
+        effective_key = pcfg.api_key
+
+    effective_url = llm_base_url.strip() or pcfg.base_url or spec.default_base_url
+    retrieval = await retrieve_models(pid, effective_url, effective_key)
+    models = retrieval.models if retrieval.ok else []
+    selected_model = llm_model.strip() or pcfg.model or ""
+    if not selected_model and models:
+        selected_model = models[0].id
+
+    return render(
+        request,
+        "admin/settings/_llm_model_select.html",
+        {
+            "spec": spec,
+            "pcfg": pcfg,
+            "retrieval": retrieval,
+            "models": models,
+            "selected_model": selected_model,
+        },
+    )
+
+
+@router.post("/settings/ki/modell-test", response_class=HTMLResponse)
+async def settings_ki_model_test(
+    request: Request,
+    admin: PlatformAdmin,
+    db: Db,
+    llm_provider: Annotated[str, Form()] = "ollama",
+    llm_base_url: Annotated[str, Form()] = "",
+    llm_api_key: Annotated[str, Form()] = "",
+    llm_api_key_clear: Annotated[bool, Form()] = False,
+    llm_model: Annotated[str, Form()] = "",
+    ollama_base_url: Annotated[str, Form()] = "",
+    ollama_api_key: Annotated[str, Form()] = "",
+    ollama_api_key_clear: Annotated[bool, Form()] = False,
+    ocr_enabled: Annotated[bool, Form()] = False,
+    ocr_model: Annotated[str, Form()] = "",
+    chat_attachments_enabled: Annotated[bool, Form()] = False,
+    test_vision: Annotated[bool, Form()] = False,
+    test_documents: Annotated[bool, Form()] = False,
+    test_ocr: Annotated[bool, Form()] = False,
+    test_rag: Annotated[bool, Form()] = False,
+) -> HTMLResponse:
+    """HTMX-Partial: Live-Fähigkeitstest für das aktuell im Formular gewählte Modell."""
+    cfg = await get_runtime_config(db)
+    pid = normalize_provider_id(llm_provider)
+    spec = get_provider_spec(pid)
+    pcfg = cfg.provider_config(pid)
+
+    effective_llm_key: str | None
+    if llm_api_key_clear:
+        effective_llm_key = None
+    elif llm_api_key.strip():
+        effective_llm_key = llm_api_key.strip()
+    else:
+        effective_llm_key = pcfg.api_key
+
+    effective_ollama_key: str | None
+    if ollama_api_key_clear:
+        effective_ollama_key = None
+    elif ollama_api_key.strip():
+        effective_ollama_key = ollama_api_key.strip()
+    else:
+        effective_ollama_key = cfg.ollama_api_key
+
+    effective_llm_url = llm_base_url.strip() or pcfg.base_url or spec.default_base_url
+    effective_ollama_url = ollama_base_url.strip() or cfg.ollama_base_url
+    effective_model = (
+        llm_model.strip() or pcfg.model or (cfg.default_llm_model if pid == "ollama" else "")
+    )
+
+    test_cfg = replace(
+        cfg,
+        ollama_base_url=effective_ollama_url,
+        ollama_api_key=effective_ollama_key,
+        ocr_enabled=ocr_enabled,
+        ocr_model=ocr_model.strip() or cfg.ocr_model,
+        chat_attachments_enabled=chat_attachments_enabled,
+    )
+    report = await run_model_capability_test(
+        test_cfg,
+        provider_id=pid,
+        base_url=effective_llm_url,
+        api_key=effective_llm_key,
+        model_id=effective_model,
+        run_vision=test_vision,
+        run_documents=test_documents,
+        run_ocr=test_ocr,
+        run_rag=test_rag,
+    )
+    return render(request, "partials/_modell_test_ergebnis.html", {"report": report})
 
 
 @router.get("/settings/reranking", response_class=HTMLResponse)
@@ -412,29 +603,67 @@ async def settings_guardrails_save(
 
 
 @router.get("/settings/anmeldung", response_class=HTMLResponse)
-async def settings_anmeldung(request: Request, admin: PlatformAdmin) -> HTMLResponse:
-    env = get_settings()
+async def settings_anmeldung(request: Request, admin: PlatformAdmin, db: Db) -> HTMLResponse:
+    cfg = await get_runtime_config(db)
     try:
         redirect_uri = str(request.url_for("oidc_callback"))
     except Exception:
         redirect_uri = "—"
-    oidc_info = {
-        "enabled": env.oidc_enabled,
-        "local_login": env.local_login_enabled,
-        "issuer": env.oidc_issuer or "—",
-        "client_id": env.oidc_client_id or "—",
-        "redirect_uri": redirect_uri,
-    }
-    return render(request, "admin/settings/anmeldung.html", {"oidc_info": oidc_info})
+    return render(
+        request,
+        "admin/settings/anmeldung.html",
+        {"cfg": cfg, "redirect_uri": redirect_uri},
+    )
+
+
+@router.post("/settings/anmeldung")
+async def settings_anmeldung_save(
+    admin: PlatformAdmin,
+    db: Db,
+    oidc_enabled: Annotated[bool, Form()] = False,
+    oidc_issuer: Annotated[str, Form()] = "",
+    oidc_client_id: Annotated[str, Form()] = "",
+    oidc_client_secret: Annotated[str, Form()] = "",
+    oidc_client_secret_clear: Annotated[bool, Form()] = False,
+    local_login_enabled: Annotated[bool, Form()] = False,
+) -> RedirectResponse:
+    if oidc_issuer.strip():
+        try:
+            validate_http_url(oidc_issuer)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    await save_oidc_settings(
+        db,
+        oidc_enabled=oidc_enabled,
+        oidc_issuer=oidc_issuer,
+        oidc_client_id=oidc_client_id,
+        oidc_client_secret=oidc_client_secret,
+        clear_oidc_secret=oidc_client_secret_clear,
+        local_login_enabled=local_login_enabled,
+    )
+    await audit(
+        db,
+        "settings.update",
+        actor_user_id=admin.id,
+        meta={
+            "section": "anmeldung",
+            "oidc_enabled": oidc_enabled,
+            "local_login_enabled": True if not oidc_enabled else local_login_enabled,
+        },
+    )
+    await db.commit()
+    return RedirectResponse("/admin/settings/anmeldung", status_code=303)
 
 
 @router.get("/settings/qdrant", response_class=HTMLResponse)
 async def settings_qdrant(request: Request, admin: PlatformAdmin, db: Db) -> HTMLResponse:
     """Qdrant-Verwaltung: Collections, Statistik und verwaiste Bestände."""
+    cfg = await get_runtime_config(db)
     projects = list((await db.execute(select(Project))).scalars())
     by_collection = {p.qdrant_collection: p for p in projects}
 
-    store = VectorStore()
+    store = VectorStore(cfg.qdrant_url)
     available = await store.is_available()
     collections: list[dict] = []
     total_points = 0
@@ -482,7 +711,8 @@ async def settings_qdrant_delete(
             status_code=409,
             detail="Diese Collection gehört zu einem Projekt. Löschen Sie das Projekt selbst.",
         )
-    store = VectorStore()
+    cfg = await get_runtime_config(db)
+    store = VectorStore(cfg.qdrant_url)
     try:
         await store.drop_collection(name)
     finally:
@@ -497,34 +727,83 @@ async def settings_system(request: Request, admin: PlatformAdmin, db: Db) -> HTM
     cfg = await get_runtime_config(db)
     services = await _service_status(db, cfg)
     env = get_settings()
-    env_info = [
-        {"label": "Sichere Cookies", "value": "ja" if env.cookie_secure else "nein"},
-        {"label": "Session-Leerlauf", "value": f"{env.session_idle_hours} h"},
-        {"label": "Session-Maximaldauer", "value": f"{env.session_max_days} Tage"},
-        {"label": "Embedding-Dimensionen", "value": env.embedding_dimensions},
-        {"label": "Datenverzeichnis", "value": str(env.data_dir)},
+    bootstrap_info = [
+        {"label": "Datenverzeichnis (GOVDESK_DATA_DIR)", "value": str(env.data_dir)},
+        {
+            "label": "Master-Schlüssel (GOVDESK_SECRET_KEY)",
+            "value": (
+                "Dev-Schlüssel — für Produktion ändern!"
+                if env.secret_key.startswith("dev-")
+                else "gesetzt (Fernet-Verschlüsselung aktiv)"
+            ),
+        },
+        {
+            "label": "Verschlüsselte DB-Einstellungen",
+            "value": f"{len(cfg.encrypted_keys)} Schlüssel",
+        },
     ]
     return render(
         request,
         "admin/settings/system.html",
-        {"cfg": cfg, "services": services, "env_info": env_info},
+        {"cfg": cfg, "services": services, "bootstrap_info": bootstrap_info},
     )
+
+
+@router.post("/settings/system")
+async def settings_system_save(
+    admin: PlatformAdmin,
+    db: Db,
+    qdrant_url: Annotated[str, Form()],
+    embedding_dimensions: Annotated[int, Form()] = 1024,
+    cookie_secure: Annotated[bool, Form()] = False,
+    session_idle_hours: Annotated[int, Form()] = 8,
+    session_max_days: Annotated[int, Form()] = 7,
+    enable_doc_convert: Annotated[bool, Form()] = False,
+    crawler_allow_private_urls: Annotated[bool, Form()] = False,
+) -> RedirectResponse:
+    try:
+        cleaned_qdrant = validate_http_url(qdrant_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    await save_system_env_settings(
+        db,
+        qdrant_url=cleaned_qdrant,
+        embedding_dimensions=embedding_dimensions,
+        cookie_secure=cookie_secure,
+        session_idle_hours=session_idle_hours,
+        session_max_days=session_max_days,
+        enable_doc_convert=enable_doc_convert,
+        crawler_allow_private_urls=crawler_allow_private_urls,
+    )
+    await audit(db, "settings.update", actor_user_id=admin.id, meta={"section": "system"})
+    await db.commit()
+    return RedirectResponse("/admin/settings/system", status_code=303)
 
 
 @router.post("/settings/ollama-test", response_class=HTMLResponse)
 async def settings_ollama_test(
     request: Request,
     admin: PlatformAdmin,
+    db: Db,
     ollama_base_url: Annotated[str, Form()],
     ollama_api_key: Annotated[str, Form()] = "",
+    ollama_api_key_clear: Annotated[bool, Form()] = False,
 ) -> HTMLResponse:
-    provider = OllamaLLMProvider(ollama_base_url.strip(), ollama_api_key.strip() or None)
-    try:
-        models = await provider.list_models()
-        ok, detail = True, f"Verbunden — {len(models)} Modell(e) installiert"
-    except Exception as exc:
-        ok, detail = False, f"Keine Verbindung: {str(exc)[:200]}"
-    return render(request, "setup/_testergebnis.html", {"ok": ok, "detail": detail})
+    cfg = await get_runtime_config(db)
+    effective_key: str | None
+    if ollama_api_key_clear:
+        effective_key = None
+    elif ollama_api_key.strip():
+        effective_key = ollama_api_key.strip()
+    else:
+        effective_key = cfg.ollama_api_key
+    result = await retrieve_models("ollama", ollama_base_url, effective_key)
+    return render(
+        request,
+        "setup/_testergebnis.html",
+        {"ok": result.ok, "detail": result.detail, "ocr_models": result.model_ids},
+    )
 
 
 @router.post("/settings/openai-test", response_class=HTMLResponse)
@@ -534,20 +813,8 @@ async def settings_openai_test(
     openai_base_url: Annotated[str, Form()],
     openai_api_key: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
-    base = openai_base_url.strip()
-    if not base:
-        return render(
-            request,
-            "setup/_testergebnis.html",
-            {"ok": False, "detail": "Keine Endpunkt-URL angegeben"},
-        )
-    provider = OpenAICompatProvider(base, openai_api_key.strip() or None)
-    try:
-        models = await provider.list_models()
-        ok, detail = True, f"Verbunden — {len(models)} Modell(e) verfügbar"
-    except Exception as exc:
-        ok, detail = False, f"Keine Verbindung: {str(exc)[:200]}"
-    return render(request, "setup/_testergebnis.html", {"ok": ok, "detail": detail})
+    result = await retrieve_models("openai", openai_base_url, openai_api_key)
+    return render(request, "setup/_testergebnis.html", {"ok": result.ok, "detail": result.detail})
 
 
 @router.post("/settings/branding")
@@ -612,35 +879,72 @@ async def settings_branding_save(
 async def settings_ki_save(
     admin: PlatformAdmin,
     db: Db,
-    ollama_base_url: Annotated[str, Form()],
-    default_llm_model: Annotated[str, Form()],
-    ollama_api_key: Annotated[str, Form()] = "",
     llm_provider: Annotated[str, Form()] = "ollama",
-    openai_base_url: Annotated[str, Form()] = "",
-    openai_api_key: Annotated[str, Form()] = "",
-    openai_model: Annotated[str, Form()] = "",
+    llm_base_url: Annotated[str, Form()] = "",
+    llm_api_key: Annotated[str, Form()] = "",
+    llm_api_key_clear: Annotated[bool, Form()] = False,
+    llm_model: Annotated[str, Form()] = "",
+    ollama_base_url: Annotated[str, Form()] = "",
+    ollama_api_key: Annotated[str, Form()] = "",
+    ollama_api_key_clear: Annotated[bool, Form()] = False,
     ocr_enabled: Annotated[bool, Form()] = False,
     ocr_model: Annotated[str, Form()] = "",
     model_chat_enabled: Annotated[bool, Form()] = False,
+    chat_attachments_enabled: Annotated[bool, Form()] = False,
 ) -> RedirectResponse:
-    await set_setting(db, "ocr_enabled", ocr_enabled)
-    await set_setting(db, "ocr_model", ocr_model.strip() or "glm-ocr:latest")
-    await set_setting(db, "model_chat_enabled", model_chat_enabled)
-    await set_setting(db, "ollama_base_url", ollama_base_url.strip())
-    await set_setting(db, "ollama_api_key", ollama_api_key.strip() or None)
-    await set_setting(db, "default_llm_model", default_llm_model.strip())
-    await set_setting(db, "llm_provider", "openai" if llm_provider == "openai" else "ollama")
-    await set_setting(db, "openai_base_url", openai_base_url.strip() or None)
-    await set_setting(db, "openai_api_key", openai_api_key.strip() or None)
-    await set_setting(db, "openai_model", openai_model.strip() or None)
+    cfg = await get_runtime_config(db)
+    pid = normalize_provider_id(llm_provider)
+    spec = get_provider_spec(pid)
+
+    effective_llm_url = llm_base_url.strip() or spec.default_base_url
+    if effective_llm_url:
+        try:
+            effective_llm_url = validate_http_url(effective_llm_url)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    effective_ollama_url = ollama_base_url.strip() or cfg.ollama_base_url
+    if pid == "ollama" and effective_llm_url and effective_ollama_url == cfg.ollama_base_url:
+        effective_ollama_url = effective_llm_url
+    try:
+        effective_ollama_url = validate_http_url(effective_ollama_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    saved_llm = await save_llm_provider_config(
+        db,
+        pid,
+        base_url=effective_llm_url,
+        api_key=llm_api_key,
+        clear_api_key=llm_api_key_clear,
+        model=llm_model,
+    )
+
+    await set_encrypted_setting(db, "ocr_enabled", ocr_enabled)
+    await set_encrypted_setting(db, "ocr_model", ocr_model.strip() or "glm-ocr:latest")
+    await set_encrypted_setting(db, "model_chat_enabled", model_chat_enabled)
+    await set_encrypted_setting(db, "chat_attachments_enabled", chat_attachments_enabled)
+    await set_encrypted_setting(db, "ollama_base_url", effective_ollama_url)
+
+    if ollama_api_key_clear:
+        await set_setting(db, "ollama_api_key", None)
+    elif ollama_api_key.strip():
+        await set_setting(db, "ollama_api_key", seal(ollama_api_key.strip()))
+    elif pid == "ollama" and llm_api_key_clear:
+        await set_setting(db, "ollama_api_key", None)
+    elif pid == "ollama" and llm_api_key.strip():
+        await set_setting(db, "ollama_api_key", seal(llm_api_key.strip()))
+
     await audit(
         db,
         "settings.update",
         actor_user_id=admin.id,
         meta={
             "section": "ki",
-            "llm_provider": llm_provider,
+            "llm_provider": pid,
+            "llm_model": saved_llm.model,
             "model_chat_enabled": model_chat_enabled,
+            "chat_attachments_enabled": chat_attachments_enabled,
         },
     )
     await db.commit()
@@ -654,8 +958,12 @@ async def settings_reranking_save(
     reranker_url: Annotated[str, Form()],
     reranker_enabled: Annotated[bool, Form()] = False,
 ) -> RedirectResponse:
-    await set_setting(db, "reranker_url", reranker_url.strip())
-    await set_setting(db, "reranker_enabled", reranker_enabled)
+    try:
+        cleaned_url = validate_http_url(reranker_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await set_encrypted_setting(db, "reranker_url", cleaned_url)
+    await set_encrypted_setting(db, "reranker_enabled", reranker_enabled)
     await audit(db, "settings.update", actor_user_id=admin.id, meta={"section": "reranking"})
     await db.commit()
     return RedirectResponse("/admin/settings/reranking", status_code=303)

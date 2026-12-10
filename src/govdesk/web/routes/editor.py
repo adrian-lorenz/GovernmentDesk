@@ -8,6 +8,7 @@ import asyncio
 import re
 import uuid
 from typing import Annotated
+from urllib.parse import urlsplit
 
 import nh3
 from fastapi import APIRouter, Form, HTTPException, Request, Response
@@ -16,6 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Stre
 from govdesk.auth.deps import CurrentUser, Db, ProjectEditor, ProjectViewer
 from govdesk.core.audit import audit
 from govdesk.db.models import EditorDocument
+from govdesk.editor.media import MAX_EDITOR_HTML_BYTES, decode_editor_image
 from govdesk.editor.service import (
     VersionConflictError,
     create_document,
@@ -41,15 +43,62 @@ _POLL_SECONDS = 20
 
 # Erlaubte Formatierungs-Tags im WYSIWYG-Editor (alles andere entfernt nh3).
 _ALLOWED_TAGS = {
-    "p", "br", "b", "strong", "i", "em", "u", "s", "h1", "h2", "h3", "h4",
-    "ul", "ol", "li", "blockquote", "a", "code", "pre", "span", "div",
+    "p",
+    "br",
+    "b",
+    "strong",
+    "i",
+    "em",
+    "u",
+    "s",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "ul",
+    "ol",
+    "li",
+    "blockquote",
+    "a",
+    "code",
+    "pre",
+    "span",
+    "div",
+    "img",
+    "table",
+    "caption",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "th",
+    "td",
 }
 # nh3 verwaltet rel (noopener) bei Links selbst — daher hier NICHT „rel" listen.
-_ALLOWED_ATTR = {"a": {"href", "title", "target"}}
+_ALLOWED_ATTR = {"a": {"href", "title", "target"}, "img": {"src", "alt"}, "th": {"scope"}}
+_LINK_SCHEMES = nh3.ALLOWED_URL_SCHEMES
+
+
+def _editor_attribute(tag: str, attr: str, value: str) -> str | None:
+    if tag == "img" and attr == "src":
+        return value if decode_editor_image(value) else None
+    if tag == "a" and attr == "href":
+        try:
+            if urlsplit(value).scheme not in _LINK_SCHEMES | {""}:
+                return None
+        except ValueError:
+            return None
+    return value
 
 
 def _sanitize(html: str) -> str:
-    return nh3.clean(html, tags=_ALLOWED_TAGS, attributes=_ALLOWED_ATTR)
+    return nh3.clean(
+        html,
+        tags=_ALLOWED_TAGS,
+        attributes=_ALLOWED_ATTR,
+        attribute_filter=_editor_attribute,
+        url_schemes=_LINK_SCHEMES | {"data"},
+    )
 
 
 @router.get("/projects/{project_id}/editor", response_class=HTMLResponse)
@@ -132,8 +181,11 @@ async def editor_save(
     doc = await get_document(db, document_id, project.id, user)
     if doc is None:
         raise HTTPException(status_code=404, detail="Dokument nicht gefunden")
+    if len(content.encode("utf-8")) > MAX_EDITOR_HTML_BYTES:
+        raise HTTPException(status_code=413, detail="Das Dokument darf höchstens 8 MB groß sein.")
+    sanitized = await asyncio.to_thread(_sanitize, content)
     try:
-        doc = await save_document(db, doc, user, _sanitize(content), base_version)
+        doc = await save_document(db, doc, user, sanitized, base_version)
     except VersionConflictError as exc:
         await db.rollback()
         # 409: der Client soll die aktuelle Fassung übernehmen.
@@ -367,6 +419,8 @@ async def editor_assist(
         raise HTTPException(status_code=404, detail="Dokument nicht gefunden")
     from govdesk.editor.assistent import stream_assist
 
+    # Bildbeschreibungen bleiben Teil der Auswahl, eingebettete Daten nicht.
+    auswahl = nh3.clean(auswahl, tags=_ALLOWED_TAGS, attributes={**_ALLOWED_ATTR, "img": {"alt"}})
     return StreamingResponse(
         stream_assist(project, doc, user, frage, modus, auswahl, _sanitize),
         media_type="text/event-stream",

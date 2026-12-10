@@ -4,45 +4,110 @@
 {% block title %}Anmelden — {{ platform_name }}{% endblock %}
 
 {% block content %}
+<style>
+  .gd-login-card { inline-size: min(27rem, 100%); }
+  .gd-login-badge {
+    inline-size: 3rem; block-size: 3rem; margin: 0 auto .65rem;
+    display: grid; place-items: center; border-radius: .85rem;
+    background: color-mix(in srgb, var(--kern-color-action-default) 14%, transparent);
+    color: var(--kern-color-action-default);
+  }
+  .gd-login-badge i { font-size: 1.6rem; }
+  .gd-login-banner {
+    display: flex; align-items: flex-start; gap: .5rem;
+    padding: .65rem .8rem; border-radius: .55rem;
+    border: 1px solid var(--kern-color-layout-border);
+    background: var(--kern-color-layout-background-hued);
+    font-size: .9rem;
+  }
+  .gd-login-banner--error { border-inline-start: 4px solid var(--kern-color-feedback-danger); }
+  .gd-login-banner--ok { border-inline-start: 4px solid var(--kern-color-feedback-success); }
+  .gd-login-divider {
+    display: flex; align-items: center; gap: .75rem;
+    margin: 1rem 0; color: var(--kern-color-layout-text-muted); font-size: .82rem;
+  }
+  .gd-login-divider::before, .gd-login-divider::after {
+    content: ""; flex: 1; border-block-start: 1px solid var(--kern-color-layout-border);
+  }
+  .gd-pw-field { position: relative; display: flex; align-items: center; }
+  .gd-pw-field .kern-form-input__input { padding-inline-end: 2.75rem; inline-size: 100%; }
+  .gd-pw-toggle {
+    position: absolute; inset-inline-end: .35rem;
+    inline-size: 2.15rem; block-size: 2.15rem;
+    display: inline-grid; place-items: center;
+    border: 0; background: transparent; border-radius: .4rem;
+    color: var(--kern-color-layout-text-muted); cursor: pointer;
+  }
+  .gd-pw-toggle:hover { color: var(--kern-color-layout-text-default); }
+  .gd-pw-toggle i { font-size: 1.15rem; vertical-align: 0; }
+</style>
+
+{% set show_local = (local_login_enabled is not defined) or local_login_enabled %}
+
 <div class="gd-center-page">
-  <div class="kern-card kern-card--hug" style="inline-size: 26rem">
+  <div class="kern-card kern-card--hug gd-login-card">
     <div class="kern-card__container">
       <div class="kern-card__header gd-center">
         {% if platform_logo_hash %}
-        <img class="gd-login-logo" src="/branding/logo?v={{ platform_logo_hash }}"
-             alt="{{ platform_name }}">
-        <h1 class="kern-heading-medium">{{ platform_name }}</h1>
+        <img class="gd-login-logo" src="/branding/logo?v={{ platform_logo_hash }}" alt="">
         {% else %}
-        <h1 class="kern-heading-medium"><i aria-hidden="true">account_balance</i> {{ platform_name }}</h1>
+        <div class="gd-login-badge" aria-hidden="true"><i>account_balance</i></div>
         {% endif %}
-        <p class="kern-body--muted">{{ platform_subtitle or "Bitte melden Sie sich an." }}</p>
+        <h1 class="kern-heading-medium">{{ platform_name }}</h1>
+        <p class="kern-body--small kern-body--muted">{{ platform_subtitle or "Bitte melden Sie sich an." }}</p>
       </div>
-      <div class="kern-card__body">
+      <div class="kern-card__body gd-stack">
         {% if error %}
-        <p class="kern-body gd-error-text"><i aria-hidden="true">error</i> {{ error }}</p>
+        <div class="gd-login-banner gd-login-banner--error" role="alert">
+          <i class="gd-error-text" aria-hidden="true">error</i>
+          <span>{{ error }}</span>
+        </div>
+        {% elif logged_out %}
+        <div class="gd-login-banner gd-login-banner--ok" role="status">
+          <i class="gd-success-text" aria-hidden="true">check_circle</i>
+          <span>Sie wurden erfolgreich abgemeldet.</span>
+        </div>
         {% endif %}
-        {% if local_login_enabled is not defined or local_login_enabled %}
+
+        {% if oidc_enabled %}
+        <a class="kern-btn kern-btn--primary kern-btn--block" href="/auth/oidc/login" hx-boost="false">
+          <i aria-hidden="true">badge</i><span class="kern-label">Mit Behörden-Konto anmelden (SSO)</span>
+        </a>
+        {% if show_local %}
+        <div class="gd-login-divider">oder mit lokalem Konto</div>
+        {% endif %}
+        {% endif %}
+
+        {% if show_local %}
         <form method="post" action="/login" class="gd-stack">
           <div class="kern-form-input">
             <label class="kern-label" for="login-username">Benutzername</label>
             <input class="kern-form-input__input" type="text" id="login-username" name="username"
-                   required autofocus autocomplete="username">
+                   value="{{ entered_username or '' }}"
+                   required autocomplete="username" {% if not entered_username %}autofocus{% endif %}>
           </div>
           <div class="kern-form-input">
             <label class="kern-label" for="login-password">Passwort</label>
-            <input class="kern-form-input__input" type="password" id="login-password" name="password"
-                   required autocomplete="current-password">
+            <div class="gd-pw-field">
+              <input class="kern-form-input__input" type="password" id="login-password" name="password"
+                     required autocomplete="current-password" {% if entered_username %}autofocus{% endif %}>
+              <button type="button" class="gd-pw-toggle" data-gd-password-toggle="login-password"
+                      aria-label="Passwort anzeigen" aria-pressed="false" title="Passwort anzeigen">
+                <i aria-hidden="true">visibility</i>
+              </button>
+            </div>
           </div>
-          <button class="kern-btn kern-btn--primary kern-btn--block" type="submit">
+          <button class="kern-btn {{ 'kern-btn--secondary' if oidc_enabled else 'kern-btn--primary' }} kern-btn--block" type="submit">
             <i aria-hidden="true">login</i><span class="kern-label">Anmelden</span>
           </button>
         </form>
         {% endif %}
-        {% if oidc_enabled %}
-        <hr class="kern-divider gd-mt">
-        <a class="kern-btn kern-btn--secondary kern-btn--block gd-mt" href="/auth/oidc/login" hx-boost="false">
-          <i aria-hidden="true">badge</i><span class="kern-label">Anmelden mit Behörden-Konto (SSO)</span>
-        </a>
+
+        {% if not show_local and not oidc_enabled %}
+        <div class="gd-login-banner gd-login-banner--error" role="alert">
+          <i class="gd-error-text" aria-hidden="true">warning</i>
+          <span>Kein Anmeldeverfahren aktiviert. Bitte aktivieren Sie lokales Login oder OIDC über die Administration.</span>
+        </div>
         {% endif %}
       </div>
     </div>

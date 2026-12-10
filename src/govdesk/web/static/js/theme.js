@@ -13,9 +13,10 @@
   function applyMode(mode) {
     document.body.classList.remove("kern-dark", "kern-light");
     document.body.classList.add(mode === "dark" ? "kern-dark" : "kern-light");
-    var icons = document.querySelectorAll("[data-theme-icon]");
-    icons.forEach(function (el) {
-      el.textContent = mode === "dark" ? "light_mode" : "dark_mode";
+    document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
+      button.setAttribute("aria-pressed", String(mode === "dark"));
+      button.querySelector("[data-theme-icon]").textContent =
+        mode === "dark" ? "light_mode" : "dark_mode";
     });
   }
 
@@ -62,11 +63,26 @@
       "govdesk_theme=" + mode + "; Path=/; Max-Age=31536000; SameSite=Lax";
   };
 
-  document.addEventListener("DOMContentLoaded", function () {
+  var wideChatLayout = window.matchMedia("(width > 51rem)");
+
+  function syncChatHistory() {
+    var history = document.querySelector("[data-gd-chat-history]");
+    if (history) history.open = wideChatLayout.matches;
+  }
+
+  wideChatLayout.addEventListener("change", syncChatHistory);
+
+  function initPage() {
     applyConfiguredUI();
     initSidenav(document);
     initBrandingPreview(document);
-  });
+    initModelFilters(document);
+    initChatFilters(document);
+    initPasswordToggles(document);
+    syncChatHistory();
+  }
+
+  document.addEventListener("DOMContentLoaded", initPage);
 
   function initBrandingPreview(root) {
     var form = (root.querySelector ? root : document).querySelector("[data-gd-branding-form]");
@@ -133,9 +149,8 @@
     var mini = gespeichert !== null
       ? gespeichert === "mini"
       : nav.dataset.gdMiniDefault === "1";
-    setMini(mini);
-
     var toggle = nav.querySelector("[data-gd-sidenav-toggle]");
+    setMini(mini);
     if (toggle) {
       toggle.addEventListener("click", function () {
         mini = !nav.classList.contains("gd-sidenav--mini");
@@ -145,16 +160,105 @@
     }
     function setMini(an) {
       nav.classList.toggle("gd-sidenav--mini", an);
-      var icon = nav.querySelector("[data-gd-sidenav-icon]");
-      if (icon) icon.textContent = an ? "chevron_right" : "chevron_left";
+      if (!toggle) return;
+      var label = an ? "Projektmenü ausklappen" : "Projektmenü einklappen";
+      toggle.setAttribute("aria-expanded", String(!an));
+      toggle.setAttribute("aria-label", label);
+      toggle.title = label;
+      toggle.querySelector("[data-gd-sidenav-icon]").textContent = an ? "chevron_right" : "chevron_left";
     }
+  }
+
+  // Filter für lange Modell-Auswahllisten (z. B. Melious AI, TrustedTokens, Mistral).
+  function initModelFilters(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll("[data-gd-model-filter]").forEach(function (input) {
+      if (input.dataset.gdFilterInit) return;
+      input.dataset.gdFilterInit = "1";
+      var select = document.querySelector(input.getAttribute("data-gd-model-filter"));
+      if (!select) return;
+      var allOptions = Array.prototype.slice.call(select.options).map(function (opt) {
+        return { value: opt.value, text: opt.text };
+      });
+      input.addEventListener("input", function () {
+        var term = input.value.trim().toLowerCase();
+        var current = select.value;
+        var matches = term
+          ? allOptions.filter(function (o) {
+              return o.value.toLowerCase().indexOf(term) !== -1 ||
+                     o.text.toLowerCase().indexOf(term) !== -1;
+            })
+          : allOptions;
+        select.innerHTML = "";
+        matches.forEach(function (o) {
+          var opt = document.createElement("option");
+          opt.value = o.value;
+          opt.textContent = o.text;
+          if (o.value === current) opt.selected = true;
+          select.appendChild(opt);
+        });
+      });
+    });
+  }
+
+  // Filter für die Chat-Liste in der linken Seitenleiste.
+  function initChatFilters(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll("[data-gd-chat-filter]").forEach(function (input) {
+      if (input.dataset.gdChatFilterInit) return;
+      input.dataset.gdChatFilterInit = "1";
+      var list = document.querySelector(input.getAttribute("data-gd-chat-filter"));
+      if (!list) return;
+      input.addEventListener("input", function () {
+        var term = input.value.trim().toLowerCase();
+        list.querySelectorAll(":scope > li").forEach(function (li) {
+          var titleEl = li.querySelector(".chat-titel");
+          var title = titleEl ? titleEl.textContent.toLowerCase() : li.textContent.toLowerCase();
+          li.hidden = !!term && title.indexOf(term) === -1;
+        });
+      });
+    });
+  }
+
+  // Passwort ein-/ausblenden (Login & Setup-Wizard), CSP-konform ohne inline onclick.
+  function initPasswordToggles(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll("[data-gd-password-toggle]").forEach(function (btn) {
+      if (btn.dataset.gdPwToggleInit) return;
+      btn.dataset.gdPwToggleInit = "1";
+      btn.addEventListener("click", function () {
+        var target = document.getElementById(btn.getAttribute("data-gd-password-toggle") || "");
+        if (!target) return;
+        var show = target.type === "password";
+        target.type = show ? "text" : "password";
+        btn.setAttribute("aria-pressed", show ? "true" : "false");
+        btn.setAttribute("aria-label", show ? "Passwort verbergen" : "Passwort anzeigen");
+        btn.title = show ? "Passwort verbergen" : "Passwort anzeigen";
+        var icon = btn.querySelector("i");
+        if (icon) icon.textContent = show ? "visibility_off" : "visibility";
+      });
+    });
   }
 
   // Nach HTMX-Boost-Swaps neu initialisieren (Body-Inhalt wurde ersetzt).
   document.body.addEventListener("htmx:afterSettle", function (e) {
-    applyConfiguredUI();
-    initSidenav(e.target === document.body ? document : e.target);
-    initBrandingPreview(e.target === document.body ? document : e.target);
+    if (e.target === document.body) {
+      initPage();
+      if (e.detail.boosted) focusMain();
+      return;
+    }
+    initModelFilters(e.target);
+    initChatFilters(e.target);
+    initPasswordToggles(e.target);
+  });
+
+  function focusMain() {
+    var main = document.getElementById("gd-main-content");
+    if (main) main.focus({ preventScroll: true });
+  }
+  document.body.addEventListener("htmx:historyRestore", function () {
+    initPage();
+    focusMain();
   });
 
   // CSRF-Header für ALLE HTMX-Requests aus #gd-csrf setzen. Das Element liegt
@@ -175,50 +279,29 @@
     active = Math.max(0, active + delta);
     document.body.classList.toggle("gd-loading", active > 0);
   }
-  // Eigenes Bestätigungs-Modal statt window.confirm: HTMX feuert htmx:confirm
-  // für Elemente mit hx-confirm. Wir zeigen unser Modal und lösen den Request
-  // erst nach Bestätigung aus.
   function gdConfirm(question, onOk) {
-    var overlay = document.getElementById("gd-confirm-overlay");
-    var text = document.getElementById("gd-confirm-text");
-    var ok = document.getElementById("gd-confirm-ok");
-    var cancel = document.getElementById("gd-confirm-cancel");
-    if (!overlay) { if (window.confirm(question)) onOk(); return; }
-    text.textContent = question;
-    overlay.hidden = false;
-
-    function cleanup() {
-      overlay.hidden = true;
-      ok.removeEventListener("click", okHandler);
-      cancel.removeEventListener("click", cancelHandler);
-      overlay.removeEventListener("click", backdropHandler);
-    }
-    function okHandler() { cleanup(); onOk(); }
-    function cancelHandler() { cleanup(); }
-    function backdropHandler(e) { if (e.target === overlay) cleanup(); }
-    ok.addEventListener("click", okHandler);
-    cancel.addEventListener("click", cancelHandler);
-    overlay.addEventListener("click", backdropHandler);
-    ok.focus();
+    var dialog = document.getElementById("gd-confirm-overlay");
+    if (!dialog) { if (window.confirm(question)) onOk(); return; }
+    if (dialog.open) return;
+    document.getElementById("gd-confirm-text").textContent = question;
+    var form = dialog.querySelector("form");
+    form.onsubmit = function (event) {
+      if (!event.submitter || event.submitter.value !== "confirm") return;
+      event.preventDefault();
+      dialog.close();
+      onOk();
+    };
+    dialog.onclose = function () {
+      if (!dialog.open) form.onsubmit = null;
+    };
+    dialog.showModal();
   }
 
-  // Eigenes Hinweis-Modal statt window.alert (gleiches Muster wie gdConfirm).
   function gdAlert(text) {
-    var overlay = document.getElementById("gd-alert-overlay");
-    var textEl = document.getElementById("gd-alert-text");
-    var ok = document.getElementById("gd-alert-ok");
-    if (!overlay) { window.alert(text); return; }
-    textEl.textContent = text;
-    overlay.hidden = false;
-    function cleanup() {
-      overlay.hidden = true;
-      ok.removeEventListener("click", cleanup);
-      overlay.removeEventListener("click", backdrop);
-    }
-    function backdrop(e) { if (e.target === overlay) cleanup(); }
-    ok.addEventListener("click", cleanup);
-    overlay.addEventListener("click", backdrop);
-    ok.focus();
+    var dialog = document.getElementById("gd-alert-overlay");
+    if (!dialog) { window.alert(text); return; }
+    document.getElementById("gd-alert-text").textContent = text;
+    if (!dialog.open) dialog.showModal();
   }
 
   // Auch für Seiten-Skripte nutzbar (z. B. Explorer-Kontextmenü).
@@ -292,39 +375,29 @@
     gdConfirm(e.detail.question, function () { e.detail.issueRequest(true); });
   });
 
-  // Schließbare Overlays (z. B. Quellen-Modal): Klick auf Backdrop oder auf ein
-  // [data-gd-dismiss]-Element sowie Escape entfernen das Overlay wieder.
-  function gdCloseDismissable() {
-    document.querySelectorAll(".gd-overlay[data-gd-dismissable]").forEach(function (o) {
-      o.remove();
-    });
-  }
+  document.body.addEventListener("htmx:afterSwap", function (e) {
+    if (e.target === document.body) return;
+    var dialog = e.target.querySelector("dialog[data-gd-preview]");
+    if (!dialog || dialog.open) return;
+    var trigger = e.detail.requestConfig.elt;
+    dialog.addEventListener("close", function () {
+      dialog.remove();
+      if (trigger && trigger.isConnected) trigger.focus({ preventScroll: true });
+    }, { once: true });
+    dialog.showModal();
+  });
+
   document.body.addEventListener("click", function (e) {
     var dismiss = e.target.closest("[data-gd-dismiss]");
     if (dismiss) {
-      var ov = dismiss.closest(".gd-overlay");
-      if (ov) ov.remove();
+      dismiss.closest("dialog").close();
       return;
     }
-    if (
-      e.target.classList &&
-      e.target.classList.contains("gd-overlay") &&
-      e.target.hasAttribute("data-gd-dismissable")
-    ) {
-      e.target.remove();
-    }
-  });
-  document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") gdCloseDismissable();
-    // Tastatur-Aktivierung für klickbare Nicht-Buttons (z. B. Quellen in der
-    // Sidebar). Ersetzt HTMX-Event-Filter wie keyup[key=='Enter'], die per
-    // Function() kompiliert würden — das verbietet unsere CSP (kein eval).
-    if (e.key === "Enter" || e.key === " ") {
-      var t = e.target.closest && e.target.closest("[data-gd-enter-click]");
-      if (t) {
-        e.preventDefault();
-        t.click();
-      }
+    if (!e.target.matches("dialog[open]")) return;
+    var bounds = e.target.getBoundingClientRect();
+    if (e.clientX < bounds.left || e.clientX > bounds.right ||
+        e.clientY < bounds.top || e.clientY > bounds.bottom) {
+      e.target.close();
     }
   });
 

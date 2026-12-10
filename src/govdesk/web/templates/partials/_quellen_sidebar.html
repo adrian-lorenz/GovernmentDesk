@@ -8,22 +8,21 @@
   {% set klickbar = pid and citation.document_id and citation.chunk_index is defined and citation.chunk_index is not none %}
   <div class="quelle">
     {% if klickbar %}
-    {# Nur hx-trigger="click": Event-Filter wie keyup[key=='Enter'] kompiliert
-       HTMX per Function() — das verbietet unsere CSP (kein eval). Enter/Leertaste
-       löst über data-gd-enter-click (theme.js) einen Klick aus. #}
-    <div class="quelle-trigger" role="button" tabindex="0" data-gd-enter-click
-         hx-get="/projects/{{ pid }}/documents/{{ citation.document_id }}/passage?chunk={{ citation.chunk_index }}"
-         hx-target="#gd-quelle-modal" hx-swap="innerHTML"
-         hx-trigger="click"
-         title="Fundstelle im Dokument anzeigen">
-      <div class="gd-row">
+    <button type="button" class="quelle-trigger"
+            hx-get="/projects/{{ pid }}/documents/{{ citation.document_id }}/passage?chunk={{ citation.chunk_index }}"
+            hx-target="#gd-quelle-modal" hx-swap="innerHTML"
+            aria-describedby="gd-source-description-{{ loop.index }}">
+      <span class="gd-row">
         <span class="kern-badge kern-badge--small"><span class="kern-label">[{{ citation.number }}]</span></span>
         <strong class="gd-grow kern-body--small">{{ citation.filename }}</strong>
         <i aria-hidden="true">open_in_full</i>
-      </div>
-      {% if citation.heading_path %}<div class="kern-body--small">{{ citation.heading_path }}</div>{% endif %}
-      {% if citation.page_no %}<div class="kern-body--small">Seite {{ citation.page_no }}</div>{% endif %}
-      <div class="kern-body--small kern-body--muted">{{ citation.snippet[:180] }}…</div>
+      </span>
+      <span class="kern-sr-only">Fundstelle anzeigen</span>
+    </button>
+    <div class="quelle-beschreibung" id="gd-source-description-{{ loop.index }}">
+      {% if citation.heading_path %}<span class="kern-body--small">{{ citation.heading_path }}</span>{% endif %}
+      {% if citation.page_no %}<span class="kern-body--small">Seite {{ citation.page_no }}</span>{% endif %}
+      <span class="kern-body--small kern-body--muted">{{ citation.snippet[:180] }}…</span>
     </div>
     {% else %}
     <div class="gd-row">

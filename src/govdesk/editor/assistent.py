@@ -48,8 +48,9 @@ Markdown-Codeblöcke, ohne Anführungszeichen drumherum. Ersetze NUR die \
 markierte Stelle; alles andere bleibt unangetastet. Halte dich strikt an die \
 vorhandene Formatierung und Gliederung des Dokuments (gleiche Überschriften-\
 Ebenen, gleicher Stil). Erlaubte Tags: p, br, b, strong, i, em, u, s, h1–h4, \
-ul, ol, li, blockquote, a, code, pre. Schreibe auf Deutsch, im Stil einer \
-Behörde: klar, korrekt, bürgernah. Nutze die Quellen, wo sie helfen."""
+ul, ol, li, blockquote, a, code, pre, table, caption, thead, tbody, tr, th, td. \
+Schreibe auf Deutsch, im Stil einer Behörde: klar, korrekt, bürgernah. \
+Nutze die Quellen, wo sie helfen."""
 
 _PROMPT_EINFUEGEN = """Du bist der Schreib-Assistent von GovDesk und ergänzt ein \
 bestehendes Dokument um einen neuen Abschnitt. Antworte AUSSCHLIESSLICH mit dem \
@@ -58,8 +59,8 @@ ohne Markdown-Codeblöcke. Gib NIEMALS das ganze Dokument zurück und wiederhole
 keinen bestehenden Inhalt. Halte dich strikt an Stil, Ton und Formatierung des \
 vorhandenen Dokuments (gleiche Überschriften-Ebenen, gleiche Gliederung). \
 Erlaubte Tags: p, br, b, strong, i, em, u, s, h1–h4, ul, ol, li, blockquote, \
-a, code, pre. Schreibe auf Deutsch, im Stil einer Behörde: klar, korrekt, \
-bürgernah. Nutze die Quellen, wo sie helfen."""
+a, code, pre, table, caption, thead, tbody, tr, th, td. Schreibe auf Deutsch, \
+im Stil einer Behörde: klar, korrekt, bürgernah. Nutze die Quellen, wo sie helfen."""
 
 
 def _sse(event: str, data: str) -> str:
@@ -137,9 +138,7 @@ async def stream_assist(
             f"Aktuelles Dokument „{doc.title}“:\n{_als_text(doc.content, _MAX_DOC_CHARS)}"
         ]
         if auswahl_html.strip():
-            kontext_teile.append(
-                "Markierte Stelle (HTML):\n" + auswahl_html[:_MAX_AUSWAHL_CHARS]
-            )
+            kontext_teile.append("Markierte Stelle (HTML):\n" + auswahl_html[:_MAX_AUSWAHL_CHARS])
         if retrieval.context:
             kontext_teile.append(f"Quellen aus der Wissensbasis:\n{retrieval.context}")
         if andere_kontext:

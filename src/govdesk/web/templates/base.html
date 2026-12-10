@@ -55,75 +55,75 @@
       hidden></span>
 <div id="gd-progress" aria-hidden="true"></div>
 
-{# Eigene Bestätigungs-/Hinweis-Modals statt window.confirm/alert — theme.js #}
-<div id="gd-confirm-overlay" class="gd-overlay" hidden>
-  <div class="gd-dialog" role="alertdialog" aria-modal="true" aria-labelledby="gd-confirm-text">
-    <div class="gd-dialog-kopf">
-      <span class="gd-dialog-icon"><i aria-hidden="true">help</i></span>
-      <div class="gd-dialog-text">
-        <h2 class="kern-heading-small">Bestätigung</h2>
-        <p id="gd-confirm-text" class="kern-body"></p>
-      </div>
-    </div>
-    <div class="gd-dialog-actions">
-      <button type="button" class="kern-btn kern-btn--secondary" id="gd-confirm-cancel">
-        <span class="kern-label">Abbrechen</span>
-      </button>
-      <button type="button" class="kern-btn kern-btn--primary" id="gd-confirm-ok">
-        <i aria-hidden="true">check</i><span class="kern-label">Bestätigen</span>
-      </button>
-    </div>
-  </div>
-</div>
+<a class="gd-skip-link" href="#gd-main-content" hx-boost="false">Zum Hauptinhalt</a>
 
-<div id="gd-alert-overlay" class="gd-overlay" hidden>
-  <div class="gd-dialog" role="alertdialog" aria-modal="true" aria-labelledby="gd-alert-text">
-    <div class="gd-dialog-kopf">
-      <span class="gd-dialog-icon gd-dialog-icon--warnung"><i aria-hidden="true">error</i></span>
-      <div class="gd-dialog-text">
-        <h2 class="kern-heading-small">Hinweis</h2>
-        <p id="gd-alert-text" class="kern-body"></p>
-      </div>
-    </div>
-    <div class="gd-dialog-actions">
-      <button type="button" class="kern-btn kern-btn--primary" id="gd-alert-ok">
-        <span class="kern-label">Verstanden</span>
-      </button>
-    </div>
-  </div>
-</div>
+<dialog id="gd-confirm-overlay" class="gd-dialog" role="alertdialog"
+        aria-labelledby="gd-confirm-title" aria-describedby="gd-confirm-text">
+  <h2 id="gd-confirm-title" class="kern-heading-small">Bestätigung</h2>
+  <p id="gd-confirm-text" class="kern-body"></p>
+  <form method="dialog" class="gd-dialog-actions" hx-boost="false">
+    <button class="kern-btn kern-btn--secondary" value="cancel" autofocus>
+      <span class="kern-label">Abbrechen</span>
+    </button>
+    <button class="kern-btn kern-btn--primary" value="confirm">
+      <span class="kern-label">Bestätigen</span>
+    </button>
+  </form>
+</dialog>
 
+<dialog id="gd-alert-overlay" class="gd-dialog" role="alertdialog"
+        aria-labelledby="gd-alert-title" aria-describedby="gd-alert-text">
+  <h2 id="gd-alert-title" class="kern-heading-small">Hinweis</h2>
+  <p id="gd-alert-text" class="kern-body"></p>
+  <form method="dialog" class="gd-dialog-actions" hx-boost="false">
+    <button class="kern-btn kern-btn--primary" autofocus>
+      <span class="kern-label">Verstanden</span>
+    </button>
+  </form>
+</dialog>
+
+{% set page_path = request.url.path if request is defined else "" %}
 <header class="gd-header">
-  <nav class="gd-header-nav" aria-label="Hauptnavigation">
-    <a href="/" class="gd-brand">
+  <div class="gd-header-inner">
+    <a href="/" class="gd-brand"{% if page_path == "/" %} aria-current="page"{% endif %}>
       {% if platform_logo_hash %}
       <img class="gd-brand-logo" src="/branding/logo?v={{ platform_logo_hash }}" alt="">
       {% else %}
-      <i aria-hidden="true">account_balance</i>
+      <span class="gd-brand-mark"><i aria-hidden="true">account_balance</i></span>
       {% endif %}
       <span class="gd-brand-name">{{ platform_name }}</span>
     </a>
-    <div class="gd-header-spacer"></div>
-    {% block nav %}{% endblock %}
-    {% if current_user and current_user.is_platform_admin %}
-    <a class="gd-icon-btn" href="/admin/users" title="Nutzerverwaltung"><i>group</i></a>
-    <a class="gd-icon-btn" href="/admin/audit" title="Audit-Log"><i>history</i></a>
-    <a class="gd-icon-btn" href="/admin/settings" title="Einstellungen"><i>settings</i></a>
-    {% endif %}
-    {% if theme_policy == "both" %}
-    <button type="button" class="gd-icon-btn" onclick="gdToggleTheme()" title="Hell/Dunkel umschalten">
-      <i data-theme-icon>{{ 'light_mode' if theme == 'dark' else 'dark_mode' }}</i>
-    </button>
-    {% endif %}
     {% if current_user %}
-    <form method="post" action="/logout" class="gd-header-form">
-      <button type="submit" class="gd-icon-btn" title="Abmelden ({{ current_user.username }})"><i>logout</i></button>
-    </form>
+    <nav class="gd-header-nav" aria-label="Hauptnavigation">
+      <a href="/projects"{% if page_path == "/projects" %} aria-current="page"{% elif page_path.startswith("/projects/") %} aria-current="true"{% endif %}>
+        <i aria-hidden="true">folder</i> Projekte
+      </a>
+      {% if current_user.is_platform_admin %}
+      <a href="/admin/users"{% if page_path == "/admin/users" %} aria-current="page"{% endif %}>Nutzerverwaltung</a>
+      <a href="/admin/audit"{% if page_path == "/admin/audit" %} aria-current="page"{% endif %}>Audit-Log</a>
+      <a href="/admin/settings"{% if page_path.startswith("/admin/settings") %} aria-current="true"{% endif %}>Einstellungen</a>
+      {% endif %}
+    </nav>
     {% endif %}
-  </nav>
+    <div class="gd-header-actions">
+      {% if theme_policy == "both" %}
+      <button type="button" class="gd-icon-btn" onclick="gdToggleTheme()"
+              aria-label="Dunkelmodus" aria-pressed="{{ 'true' if theme == 'dark' else 'false' }}"
+              title="Dunkelmodus" data-theme-toggle>
+        <i aria-hidden="true" data-theme-icon>{{ 'light_mode' if theme == 'dark' else 'dark_mode' }}</i>
+      </button>
+      {% endif %}
+      {% if current_user %}
+      <form method="post" action="/logout" class="gd-header-form">
+        <button type="submit" class="gd-icon-btn" aria-label="Abmelden ({{ current_user.username }})"
+                title="Abmelden ({{ current_user.username }})"><i aria-hidden="true">logout</i></button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
 </header>
 
-<main class="{% block main_class %}gd-main{% endblock %}">
+<main id="gd-main-content" tabindex="-1" class="{% block main_class %}gd-main{% endblock %}">
   {% block content %}{% endblock %}
 </main>
 

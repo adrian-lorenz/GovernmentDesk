@@ -3,96 +3,156 @@
 {% extends "setup/_wizard.html" %}
 
 {% block wizard_content %}
-<h2 class="kern-heading-small">Modelle auswählen</h2>
-<p class="kern-body">Wählen Sie das Standard-Sprachmodell. Nicht installierte Modelle können Sie
-   direkt hier herunterladen.</p>
+<h2 class="kern-heading-small">3. Administrator-Konto &amp; Anmeldung</h2>
+<p class="kern-body--small kern-body--muted">
+  Legen Sie Ihr erstes Administratorkonto an. Nach dem Klick werden Sie <strong>automatisch angemeldet</strong>
+  und direkt zu Ihren Projekten weitergeleitet.
+</p>
 
-<form method="post" action="/setup/modelle" class="gd-stack">
-  <ul class="gd-doc-liste">
-    {% for model, beschreibung in curated %}
-    <li class="gd-doc-row">
-      <div class="kern-form-check">
-        <input class="kern-form-check__radio" type="radio" name="default_llm_model" value="{{ model }}"
-               id="modell-{{ loop.index }}"
-               {% if model == cfg.default_llm_model %}checked{% endif %}
-               {% if model not in installed %}data-not-installed{% endif %}>
-        <label class="kern-label" for="modell-{{ loop.index }}"><strong>{{ model }}</strong></label>
-      </div>
-      <div class="gd-grow">
-        {% if model in installed %}
-          <span class="kern-badge kern-badge--success kern-badge--small"><span class="kern-label"><i aria-hidden="true">check</i> installiert</span></span>
-        {% endif %}
-        <div class="kern-body--small">{{ beschreibung }}</div>
-        <div id="pull-{{ loop.index }}" class="kern-body--small"></div>
-      </div>
-      {% if model not in installed %}
-      <button type="button" class="kern-btn kern-btn--secondary kern-btn--x-small"
-              hx-ext="sse"
-              onclick="this.setAttribute('hx-disable',''); gdPull('{{ model }}', 'pull-{{ loop.index }}'); this.disabled = true">
-        <i aria-hidden="true">download</i><span class="kern-label">Laden</span>
-      </button>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
+{% if error %}
+<div style="display: flex; align-items: flex-start; gap: .5rem; padding: .65rem .85rem; border-radius: .55rem; border: 1px solid var(--kern-color-layout-border); border-inline-start: 4px solid var(--kern-color-feedback-danger); background: var(--kern-color-layout-background-hued)" role="alert">
+  <i class="gd-error-text" aria-hidden="true">error</i>
+  <span>{{ error }}</span>
+</div>
+{% endif %}
 
-  <div class="kern-form-input">
-    <label class="kern-label" for="custom-model">Oder eigenes Modell (Ollama-Name, z. B. qwen3:14b)</label>
-    <input class="kern-form-input__input" type="text" id="custom-model" name="custom_model"
-           oninput="if(this.value){document.querySelectorAll('input[name=default_llm_model]').forEach(r=>r.checked=false);}">
+<form method="post" action="/setup/admin" class="gd-stack">
+  <div class="kern-row">
+    <div class="kern-col-12 kern-col-6-md">
+      <div class="kern-form-input">
+        <label class="kern-label" for="setup-username">Benutzername</label>
+        <input class="kern-form-input__input" type="text" id="setup-username" name="username"
+               value="{{ entered_username or '' }}"
+               required minlength="3" autocomplete="username" autofocus>
+      </div>
+    </div>
+    <div class="kern-col-12 kern-col-6-md">
+      <div class="kern-form-input">
+        <label class="kern-label" for="setup-email">E-Mail (optional)</label>
+        <input class="kern-form-input__input" type="email" id="setup-email" name="email"
+               value="{{ entered_email or '' }}" autocomplete="email">
+      </div>
+    </div>
   </div>
 
-  <hr class="kern-divider">
-  <p class="kern-body">
-    <strong>Embedding-Modell:</strong> {{ cfg.embedding_model }}
-    {% if embedding_installed %}
-      <span class="kern-badge kern-badge--success kern-badge--small"><span class="kern-label"><i aria-hidden="true">check</i> installiert</span></span>
-    {% else %}
-      <span class="kern-badge kern-badge--warning kern-badge--small"><span class="kern-label"><i aria-hidden="true">download</i> wird benötigt</span></span>
-      <button type="button" class="kern-btn kern-btn--secondary kern-btn--x-small"
-              onclick="gdPull('{{ cfg.embedding_model }}', 'pull-embedding'); this.disabled = true">
-        <i aria-hidden="true">download</i><span class="kern-label">Laden</span>
-      </button>
-      <span id="pull-embedding" class="kern-body--small"></span>
-    {% endif %}
-    <br><span class="kern-body--small">bge-m3 — mehrsprachig, sehr gut für deutsche Verwaltungstexte. Pro Projekt fest.</span>
-  </p>
-  <p class="kern-body">
-    <strong>Reranker:</strong>
-    {% if reranker_ok %}
-      <span class="kern-badge kern-badge--success kern-badge--small"><span class="kern-label"><i aria-hidden="true">check</i> erreichbar</span></span>
-      <span class="kern-body--small">bge-reranker-v2-m3 verbessert die Trefferqualität deutlich.</span>
-    {% else %}
-      <span class="kern-badge kern-badge--warning kern-badge--small"><span class="kern-label"><i aria-hidden="true">info</i> nicht erreichbar — wird übersprungen</span></span>
-      <span class="kern-body--small">Der Reranker-Container lädt sein Modell beim ersten Start (~2 GB), das kann dauern.</span>
-    {% endif %}
-  </p>
+  <div class="kern-row">
+    <div class="kern-col-12 kern-col-6-md">
+      <div class="kern-form-input">
+        <label class="kern-label" for="setup-password">
+          Passwort (mind. {{ policy.min_length if policy is defined else 12 }} Zeichen)
+        </label>
+        <div class="gd-pw-field">
+          <input class="kern-form-input__input" type="password" id="setup-password" name="password"
+                 required minlength="{{ policy.min_length if policy is defined else 12 }}"
+                 autocomplete="new-password">
+          <button type="button" class="gd-pw-toggle" data-gd-password-toggle="setup-password"
+                  aria-label="Passwort anzeigen" aria-pressed="false" title="Passwort anzeigen">
+            <i aria-hidden="true">visibility</i>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="kern-col-12 kern-col-6-md">
+      <div class="kern-form-input">
+        <label class="kern-label" for="setup-password2">Passwort wiederholen</label>
+        <div class="gd-pw-field">
+          <input class="kern-form-input__input" type="password" id="setup-password2" name="password2"
+                 required minlength="{{ policy.min_length if policy is defined else 12 }}"
+                 autocomplete="new-password">
+          <button type="button" class="gd-pw-toggle" data-gd-password-toggle="setup-password2"
+                  aria-label="Passwort anzeigen" aria-pressed="false" title="Passwort anzeigen">
+            <i aria-hidden="true">visibility</i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
-  <div class="gd-row">
-    <span class="gd-grow"></span>
+  <details class="gd-wizard-details">
+    <summary>
+      <i aria-hidden="true">lock</i>
+      Erweiterte Anmelde-Optionen (Keycloak / OIDC-SSO &amp; Sitzungen)
+      <span class="kern-body--small kern-body--muted gd-grow" style="text-align: end">
+        Standard: lokales Login aktiv
+      </span>
+    </summary>
+    <div class="gd-stack">
+      <div class="kern-form-check">
+        <input class="kern-form-check__checkbox" type="checkbox" id="setup-local-login"
+               name="local_login_enabled" value="true" checked>
+        <label class="kern-label" for="setup-local-login">Lokale Passwort-Anmeldung erlauben</label>
+      </div>
+
+      <div class="kern-form-check">
+        <input class="kern-form-check__checkbox" type="checkbox" id="setup-oidc-enabled"
+               name="oidc_enabled" value="true" {% if cfg.oidc_enabled %}checked{% endif %}>
+        <label class="kern-label" for="setup-oidc-enabled">OIDC / Keycloak-SSO aktivieren</label>
+      </div>
+
+      <div class="kern-form-input">
+        <label class="kern-label" for="setup-oidc-issuer">OIDC-Issuer-URL</label>
+        <input class="kern-form-input__input" type="url" id="setup-oidc-issuer" name="oidc_issuer"
+               value="{{ cfg.oidc_issuer or '' }}"
+               placeholder="https://keycloak.example.de/realms/govdesk">
+        <p class="kern-hint">Redirect-URI: <code>{{ redirect_uri }}</code></p>
+      </div>
+
+      <div class="kern-row">
+        <div class="kern-col-12 kern-col-6-md">
+          <div class="kern-form-input">
+            <label class="kern-label" for="setup-oidc-client-id">Client-ID</label>
+            <input class="kern-form-input__input" type="text" id="setup-oidc-client-id"
+                   name="oidc_client_id" value="{{ cfg.oidc_client_id or '' }}" placeholder="govdesk">
+          </div>
+        </div>
+        <div class="kern-col-12 kern-col-6-md">
+          <div class="kern-form-input">
+            <label class="kern-label" for="setup-oidc-client-secret">Client-Secret (optional / PKCE)</label>
+            <input class="kern-form-input__input" type="password" id="setup-oidc-client-secret"
+                   name="oidc_client_secret" value="" autocomplete="new-password"
+                   placeholder="{% if cfg.has_oidc_client_secret %}Gespeichert — leer lassen{% else %}Optional{% endif %}">
+          </div>
+        </div>
+      </div>
+
+      <hr class="kern-divider">
+
+      <div class="kern-form-check">
+        <input class="kern-form-check__checkbox" type="checkbox" id="setup-cookie-secure"
+               name="cookie_secure" value="true" {% if default_cookie_secure %}checked{% endif %}>
+        <label class="kern-label" for="setup-cookie-secure">Sichere Cookies (nur über HTTPS)</label>
+      </div>
+      <p class="kern-hint">
+        Automatisch anhand der aktuellen Verbindung vorbelegt (lokal über <code>http://localhost</code> aus, hinter HTTPS-Proxy an).
+      </p>
+
+      <div class="kern-row">
+        <div class="kern-col-12 kern-col-6-md">
+          <div class="kern-form-input">
+            <label class="kern-label" for="setup-idle-hours">Session-Leerlauf (Stunden)</label>
+            <input class="kern-form-input__input" type="number" id="setup-idle-hours"
+                   name="session_idle_hours" min="1" max="720" value="{{ cfg.session_idle_hours }}" required>
+          </div>
+        </div>
+        <div class="kern-col-12 kern-col-6-md">
+          <div class="kern-form-input">
+            <label class="kern-label" for="setup-max-days">Session-Maximaldauer (Tage)</label>
+            <input class="kern-form-input__input" type="number" id="setup-max-days"
+                   name="session_max_days" min="1" max="365" value="{{ cfg.session_max_days }}" required>
+          </div>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <div class="gd-wizard-footer">
     <a class="kern-btn kern-btn--secondary" href="/setup?schritt=2">
       <i aria-hidden="true">arrow_back</i><span class="kern-label">Zurück</span>
     </a>
-    <button type="submit" class="kern-btn kern-btn--primary"
-            onclick="var c=this.form.custom_model.value.trim(); if(c){var r=document.createElement('input');r.type='hidden';r.name='default_llm_model';r.value=c;this.form.appendChild(r);}">
-      <span class="kern-label">Weiter</span><i aria-hidden="true">arrow_forward</i>
+    <span class="gd-grow"></span>
+    <button type="submit" class="kern-btn kern-btn--primary">
+      <i aria-hidden="true">rocket_launch</i><span class="kern-label">Einrichtung abschließen &amp; anmelden</span>
     </button>
   </div>
 </form>
-
-<script>
-  // SSE-Fortschritt für Modell-Downloads (EventSource direkt — htmx-sse ist
-  // für einmalige, dynamisch gestartete Streams umständlicher)
-  function gdPull(model, targetId) {
-    var target = document.getElementById(targetId);
-    var source = new EventSource("/setup/modelle/pull?model=" + encodeURIComponent(model));
-    source.addEventListener("progress", function (e) { target.innerHTML = e.data; });
-    source.addEventListener("done", function (e) {
-      target.innerHTML = e.data;
-      source.close();
-      setTimeout(function () { window.location.reload(); }, 1200);
-    });
-    source.onerror = function () { source.close(); };
-  }
-</script>
 {% endblock %}

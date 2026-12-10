@@ -3,40 +3,96 @@
 {% extends "setup/_wizard.html" %}
 
 {% block wizard_content %}
-<h2 class="kern-heading-small">Verbindung zu Ollama</h2>
-<p class="kern-body">Ollama stellt die Sprach- und Embedding-Modelle bereit — lokal auf Ihrem
-   Server oder über <a href="https://ollama.com" target="_blank" rel="noopener">Ollama&nbsp;Cloud</a>
-   (dann API-Schlüssel eintragen).</p>
+<style>
+  .gd-mt-checks-bar { display: flex; flex-wrap: wrap; gap: .6rem 1.25rem; }
+  .gd-mt-spinner {
+    display: none; align-items: center; gap: .6rem;
+    padding: .65rem .85rem; border-radius: .55rem;
+    background: var(--kern-color-layout-background-hued);
+    border: 1px solid var(--kern-color-layout-border);
+  }
+  .gd-mt-spinner.htmx-request { display: flex; }
+</style>
 
-<form method="post" action="/setup/ollama" id="ollama-form" class="gd-stack">
-  <div class="kern-form-input">
-    <label class="kern-label" for="ollama-base-url">Ollama-Adresse (z. B. http://ollama:11434)</label>
-    <input class="kern-form-input__input" type="url" id="ollama-base-url" name="base_url"
-           value="{{ cfg.ollama_base_url }}" required>
-  </div>
-  <div class="kern-form-input">
-    <label class="kern-label" for="ollama-api-key">API-Schlüssel (nur für Ollama Cloud)</label>
-    <input class="kern-form-input__input" type="password" id="ollama-api-key" name="api_key"
-           value="{{ cfg.ollama_api_key or '' }}">
-  </div>
+<h2 class="kern-heading-small">2. Modell- &amp; Funktions-Test</h2>
+<p class="kern-body--small kern-body--muted">
+  Prüfen Sie direkt, ob <strong>{{ cfg.active_provider_spec.name }}</strong> mit
+  <code>{{ cfg.chat_model or "—" }}</code> alle gewünschten Funktionen unterstützt — inklusive
+  Bilder (Vision), Dokument-Upload &amp; Auswertung, OCR und Vektor-Embeddings.
+</p>
 
-  <div class="gd-row">
-    <button type="button" class="kern-btn kern-btn--secondary"
-            hx-post="/setup/ollama/test"
-            hx-include="#ollama-form"
-            hx-target="#testergebnis"
-            hx-swap="innerHTML">
-      <i aria-hidden="true">network_check</i><span class="kern-label">Verbindung testen</span>
-      <progress class="kern-progress htmx-indicator"></progress>
-    </button>
-    <span class="gd-grow"></span>
-    <a class="kern-btn kern-btn--secondary" href="/setup">
-      <i aria-hidden="true">arrow_back</i><span class="kern-label">Zurück</span>
-    </a>
-    <button type="submit" class="kern-btn kern-btn--primary">
-      <span class="kern-label">Speichern &amp; weiter</span><i aria-hidden="true">arrow_forward</i>
-    </button>
+<form id="setup-model-test-form" class="gd-stack"
+      hx-post="/setup/modell-test"
+      hx-target="#modell-test-ergebnis"
+      hx-swap="innerHTML"
+      hx-indicator="#modell-test-spinner"
+      hx-disabled-elt="#modell-test-btn">
+  <div class="gd-option-box gd-stack">
+    <div class="gd-row" style="flex-wrap: wrap; gap: .75rem; align-items: center">
+      <div class="gd-grow">
+        <strong>Gewähltes Modell:</strong>
+        <code>{{ cfg.chat_model or "nicht gewählt" }}</code>
+        <span class="kern-badge kern-badge--small"><span class="kern-label">{{ cfg.active_provider_spec.name }}</span></span>
+      </div>
+      <button type="submit" id="modell-test-btn" class="kern-btn kern-btn--primary kern-btn--small">
+        <i aria-hidden="true">play_arrow</i><span class="kern-label">Modell- &amp; System-Test starten</span>
+      </button>
+    </div>
+
+    <div class="gd-mt-checks-bar">
+      <div class="kern-form-check">
+        <input class="kern-form-check__checkbox" type="checkbox" id="mt-vision" name="test_vision" value="true" checked>
+        <label class="kern-label" for="mt-vision">Bilder / Vision</label>
+      </div>
+      <div class="kern-form-check">
+        <input class="kern-form-check__checkbox" type="checkbox" id="mt-docs" name="test_documents" value="true" checked>
+        <label class="kern-label" for="mt-docs">Dokument-Auswertung</label>
+      </div>
+      <div class="kern-form-check">
+        <input class="kern-form-check__checkbox" type="checkbox" id="mt-ocr" name="test_ocr" value="true" checked>
+        <label class="kern-label" for="mt-ocr">OCR ({{ cfg.ocr_model }})</label>
+      </div>
+      <div class="kern-form-check">
+        <input class="kern-form-check__checkbox" type="checkbox" id="mt-rag" name="test_rag" value="true" checked>
+        <label class="kern-label" for="mt-rag">Embeddings &amp; Qdrant</label>
+      </div>
+    </div>
   </div>
 </form>
-<div id="testergebnis" class="gd-mt"></div>
+
+<div id="modell-test-spinner" class="gd-mt-spinner" role="status" aria-live="polite">
+  <progress class="kern-progress" style="inline-size: 8rem"></progress>
+  <span class="kern-body--small">Teste Chat, Testbild (Vision), Dokument-Kontext, OCR &amp; Embeddings …</span>
+</div>
+
+<div id="modell-test-ergebnis" aria-live="polite">
+  {# Vor dem Test bereits die konfigurierten Formate & Größenlimits anzeigen #}
+  <div class="gd-stack">
+    <h3 class="kern-heading-x-small"><i aria-hidden="true">straighten</i> Konfigurierte Upload- &amp; Größenlimits</h3>
+    <div style="display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr))">
+      {% for lim in limits %}
+      <div style="padding: .65rem .8rem; border: 1px solid var(--kern-color-layout-border); border-radius: .55rem; background: var(--kern-color-layout-background-hued)">
+        <div class="kern-body--small"><strong>{{ lim.scope }}</strong></div>
+        <div style="font-weight: 700; color: var(--kern-color-action-default)">{{ lim.max_file_size }}</div>
+        <div class="kern-body--small kern-body--muted">{{ lim.extra }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="kern-body--small kern-body--muted">
+      Unterstützte Formate:
+      {% for f in formats %}<code>{{ f.extension }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.
+      Klicken Sie oben auf <strong>Modell- &amp; System-Test starten</strong> für die Live-Prüfung.
+    </p>
+  </div>
+</div>
+
+<div class="gd-wizard-footer">
+  <a class="kern-btn kern-btn--secondary" href="/setup?schritt=1">
+    <i aria-hidden="true">arrow_back</i><span class="kern-label">Zurück (KI ändern)</span>
+  </a>
+  <span class="gd-grow"></span>
+  <a class="kern-btn kern-btn--primary" href="/setup?schritt=3">
+    <span class="kern-label">Weiter zu Admin &amp; Login</span><i aria-hidden="true">arrow_forward</i>
+  </a>
+</div>
 {% endblock %}

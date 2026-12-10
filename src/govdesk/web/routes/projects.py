@@ -20,7 +20,7 @@ from govdesk.auth.deps import (
 from govdesk.chat.service import chat_sessions_for_project, create_chat_session
 from govdesk.core.app_settings import get_runtime_config
 from govdesk.core.audit import audit
-from govdesk.core.config import get_settings
+from govdesk.core.uploads import UploadTooLargeError, read_upload_limited
 from govdesk.db.models import (
     ChatConfig,
     ChatMessage,
@@ -116,7 +116,7 @@ async def project_create(
         name=name,
         description=description.strip() or None,
         embedding_model=cfg.embedding_model,
-        embedding_dimensions=get_settings().embedding_dimensions,
+        embedding_dimensions=cfg.embedding_dimensions,
     )
     await audit(
         db,
@@ -134,11 +134,14 @@ async def project_create(
 @router.post("/projects/import")
 async def project_import(user: CurrentUser, db: Db, datei: UploadFile) -> RedirectResponse:
     """Projekt-Archiv importieren (neu-eingebettet mit dem Modell dieser Instanz)."""
-    data = await datei.read()
+    try:
+        data = await read_upload_limited(datei, 250 * 1024 * 1024)
+    except UploadTooLargeError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
     cfg = await get_runtime_config(db)
     try:
         project, doc_ids = await import_project_archive(
-            db, user, data, cfg.embedding_model, get_settings().embedding_dimensions
+            db, user, data, cfg.embedding_model, cfg.embedding_dimensions
         )
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Archiv nicht lesbar: {exc}") from exc
@@ -205,9 +208,7 @@ async def _archiviertes_projekt(db: Db, project_id: uuid.UUID):
 
 
 @router.post("/projects/archiv/{project_id}/wiederherstellen")
-async def project_restore(
-    admin: PlatformAdmin, db: Db, project_id: uuid.UUID
-) -> RedirectResponse:
+async def project_restore(admin: PlatformAdmin, db: Db, project_id: uuid.UUID) -> RedirectResponse:
     """Verknüpft eine behaltene Wissensbasis wieder: das Projekt kehrt mitsamt
     seiner Collection, Dokumenten und Mitgliedern aus dem Archiv zurück."""
     project = await _archiviertes_projekt(db, project_id)

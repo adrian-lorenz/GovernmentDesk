@@ -17,7 +17,7 @@
     <p class="kern-body--small">Quelldokumente, die für die KI eingebettet und durchsucht werden.</p>
     {# Natives <dialog> (showModal/close) — ersetzt Beers data-ui-Modal. #}
     <dialog class="gd-dialog" id="doc-upload" style="width: 32rem; max-width: 92vw">
-      <h2 class="kern-heading-small"><i aria-hidden="true">upload</i> Dokument hochladen</h2>
+      <h2 class="kern-heading-small"><i aria-hidden="true">upload</i> Dokumente hochladen</h2>
       <form method="post" action="/projects/{{ project.id }}/documents" enctype="multipart/form-data"
             class="gd-stack gd-mt">
         {% if collections %}
@@ -33,12 +33,12 @@
           </div>
         </div>
         {% endif %}
-        {# Nativer Datei-Input — Auswahl startet den Upload sofort. #}
-        <label class="kern-body--small gd-file-label" for="upload-datei">Datei (PDF, DOCX, XLSX, PPTX, ODT, TXT, MD, HTML — mit OCR auch PNG/JPG)</label>
-        <input type="file" name="datei" id="upload-datei" required class="gd-file-input"
+        {# Nativer Multi-Datei-Input — eine oder mehrere Dateien gleichzeitig wählbar. #}
+        <label class="kern-body--small gd-file-label" for="upload-datei">Dateien (PDF, DOCX, XLSX, PPTX, ODT, TXT, MD, HTML — mit OCR auch PNG/JPG)</label>
+        <input type="file" name="dateien" id="upload-datei" required multiple class="gd-file-input"
                accept=".pdf,.txt,.md,.docx,.doc,.odt,.html,.htm,.xlsx,.pptx,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff"
                onchange="if(this.files.length){this.closest('form').requestSubmit();}">
-        <p class="kern-hint">Der Upload startet automatisch nach der Auswahl.</p>
+        <p class="kern-hint">Mehrfachauswahl möglich (max. 100 MB je Datei). Der Upload startet automatisch nach der Auswahl.</p>
         <div class="gd-dialog-actions">
           <button type="button" class="kern-btn kern-btn--secondary"
                   onclick="this.closest('dialog').close()">

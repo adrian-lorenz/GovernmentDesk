@@ -13,7 +13,9 @@ from sqlalchemy import select
 
 from govdesk.agents.crawler.service import delete_source_full, list_sources_with_jobs
 from govdesk.auth.deps import CurrentUser, Db, ProjectEditor
+from govdesk.core.app_settings import get_runtime_config
 from govdesk.core.audit import audit
+from govdesk.core.net import UnsafeURLError, assert_safe_url
 from govdesk.db.models import (
     Collection,
     CrawlJob,
@@ -67,8 +69,13 @@ async def source_create(
     recrawl_interval_hours: Annotated[int, Form()] = 0,
     collection_id: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
-    if not start_url.startswith(("http://", "https://")):
-        raise HTTPException(status_code=422, detail="Start-URL muss mit http(s):// beginnen")
+    cfg = await get_runtime_config(db)
+    try:
+        cleaned_start_url = await assert_safe_url(
+            start_url, allow_private=cfg.crawler_allow_private_urls
+        )
+    except UnsafeURLError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     topic = topic.strip()
     # Modus aus Häkchen + Thema ableiten: ohne Unterseiten → nur diese Seite;
     # mit Thema → LLM-geführter Agent; ohne Thema → klassisch rekursiv.
@@ -82,7 +89,7 @@ async def source_create(
         project_id=project.id,
         collection_id=uuid.UUID(collection_id) if collection_id else None,
         name=name.strip(),
-        start_url=start_url.strip(),
+        start_url=cleaned_start_url,
         topic=topic or None,
         mode=mode,
         max_depth=max(0, min(max_depth, 5)),

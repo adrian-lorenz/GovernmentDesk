@@ -6,107 +6,285 @@
 {# Im Editor zählt die Arbeitsfläche: Seitenleiste standardmäßig als Minibar. #}
 {% set sidenav_mini_default = true %}
 
+{% block project_heading %}{% endblock %}
 {% block project_body %}
+{% set editor_url = "/projects/" ~ project.id ~ "/editor" %}
+{% set doc_url = editor_url ~ "/" ~ doc.id %}
 <div id="gd-editor" data-pid="{{ project.id }}" data-did="{{ doc.id }}"
      data-version="{{ doc.version }}" data-can-edit="{{ '1' if can_edit else '0' }}">
-  <div class="gd-editor-kopf">
-    <a class="gd-icon-btn" href="/projects/{{ project.id }}/editor" title="Zur Dokumentbibliothek"><i>arrow_back</i></a>
-    {% if doc.is_private %}<i title="privat" class="gd-warning-text">lock</i>{% endif %}
-    {% if can_edit %}
-    <input id="editor-titel" class="gd-editor-titel-input gd-grow" type="text"
-           value="{{ doc.title }}" maxlength="300" title="Titel bearbeiten (Umbenennen)">
-    {% else %}
-    <h2 class="kern-heading-small gd-grow">{{ doc.title }}</h2>
-    {% endif %}
-    <span class="kern-badge kern-badge--small"><span class="kern-label" id="editor-status">—</span></span>
-    <a class="kern-btn kern-btn--secondary kern-btn--x-small" hx-boost="false" href="/projects/{{ project.id }}/editor/{{ doc.id }}/export?format=pdf"
-       title="Als PDF herunterladen"><i aria-hidden="true">picture_as_pdf</i><span class="kern-label">PDF</span></a>
-    <a class="kern-btn kern-btn--secondary kern-btn--x-small" hx-boost="false" href="/projects/{{ project.id }}/editor/{{ doc.id }}/export?format=docx"
-       title="Als Word (DOCX) herunterladen"><i aria-hidden="true">download</i><span class="kern-label">DOCX</span></a>
-    <a class="kern-btn kern-btn--secondary kern-btn--x-small" hx-boost="false" href="/projects/{{ project.id }}/editor/{{ doc.id }}/export?format=odf"
-       title="Als OpenDocument (ODT) herunterladen"><span class="kern-label">ODT</span></a>
-    <a class="kern-btn kern-btn--secondary kern-btn--x-small" href="/projects/{{ project.id }}/editor/{{ doc.id }}/historie">
-      <i aria-hidden="true">history</i><span class="kern-label">Historie</span>
-    </a>
-    {% if can_edit %}
-    <button type="button" class="gd-icon-btn" id="ki-toggle" title="KI-Assistent ein-/ausblenden">
-      <i>robot_2</i>
-    </button>
-    {% endif %}
-  </div>
-  <div id="editor-presence" class="kern-body--small gd-editor-presence"></div>
+  <header class="gd-editor-header">
+    <nav class="gd-editor-path" aria-label="Dokumentpfad">
+      <a href="{{ editor_url }}{% if doc.folder_id %}?ordner={{ doc.folder_id }}{% endif %}">
+        <i aria-hidden="true">arrow_back</i> Dokumente
+      </a>
+      <span>{{ project.name }}</span>
+    </nav>
+    <div class="gd-editor-kopf">
+      <div class="gd-editor-name">
+        {% if can_edit %}
+        <h1 class="kern-sr-only" id="editor-heading">{{ doc.title }}</h1>
+        <label for="editor-titel">Dokumenttitel</label>
+        <input id="editor-titel" class="gd-editor-titel-input" type="text"
+               value="{{ doc.title }}" maxlength="300" required>
+        {% else %}
+        <h1 class="kern-heading-large">{{ doc.title }}</h1>
+        {% endif %}
+      </div>
+      <div class="gd-editor-actions">
+        {% if can_edit %}
+        <button type="button" class="kern-btn kern-btn--primary kern-btn--small" id="editor-save"
+                aria-keyshortcuts="Control+S Meta+S">
+          <i aria-hidden="true">save</i><span class="kern-label">Speichern</span>
+        </button>
+        {% endif %}
+        <details class="gd-editor-export">
+          <summary class="gd-editor-action">
+            <i aria-hidden="true">download</i> Exportieren <i aria-hidden="true">expand_more</i>
+          </summary>
+          <div class="gd-editor-export-options">
+            <a href="{{ doc_url }}/export?format=docx" hx-boost="false" data-save-before>Word (DOCX)</a>
+            <a href="{{ doc_url }}/export?format=pdf" hx-boost="false" data-save-before>PDF</a>
+            <a href="{{ doc_url }}/export?format=odf" hx-boost="false" data-save-before>OpenDocument (ODT)</a>
+          </div>
+        </details>
+        <a class="gd-editor-action" href="{{ doc_url }}/historie">
+          <i aria-hidden="true">history</i> Versionen
+        </a>
+        {% if can_edit %}
+        <button type="button" class="gd-editor-action" id="ki-toggle" aria-controls="ki-panel" aria-expanded="false">
+          <i aria-hidden="true">auto_awesome</i> KI-Assistent
+        </button>
+        {% endif %}
+      </div>
+    </div>
+    <div class="gd-editor-meta">
+      {% if doc.is_private %}<span><i aria-hidden="true">lock</i> Privat</span>{% endif %}
+      <span id="editor-status" role="status">{{ "Gespeichert" if can_edit else "Nur lesen" }}</span>
+      <span id="editor-presence"></span>
+    </div>
+  </header>
 
   <div id="editor-conflict" class="gd-editor-conflict" hidden>
     <span class="gd-grow"><i aria-hidden="true">merge</i> Ein anderer Nutzer hat zwischenzeitlich gespeichert.</span>
     <button type="button" class="kern-btn kern-btn--secondary kern-btn--x-small" id="conflict-theirs">
-      <span class="kern-label">Deren Fassung laden</span>
+      <span class="kern-label">Neuere Fassung laden</span>
     </button>
     <button type="button" class="kern-btn kern-btn--primary kern-btn--x-small" id="conflict-mine">
-      <span class="kern-label">Meine behalten &amp; überschreiben</span>
+      <span class="kern-label">Mit meiner Fassung überschreiben</span>
     </button>
   </div>
 
-  <div class="gd-editor-layout{% if not can_edit %} gd-ki-zu{% endif %}" id="editor-layout">
+  <div class="gd-editor-layout gd-ki-zu" id="editor-layout">
     <div class="gd-editor-haupt">
       {% if can_edit %}
-      {# Word-ähnliches Ribbon: Gruppen mit Beschriftung, klebt beim Scrollen oben. #}
-      <div class="gd-ribbon" role="toolbar" aria-label="Formatierung">
-        <div class="gd-ribbon-group">
-          <div class="gd-ribbon-row">
-            <button type="button" class="gd-ribbon-btn" data-cmd="undo" title="Rückgängig (Strg+Z)"><i>undo</i></button>
-            <button type="button" class="gd-ribbon-btn" data-cmd="redo" title="Wiederholen (Strg+Y)"><i>redo</i></button>
+      {% macro command(action, icon, label, active=false, shortcut="") %}
+      <button type="button" class="gd-ribbon-btn" data-cmd="{{ action }}" title="{{ label }}"
+              aria-label="{{ label }}"{% if active %} data-zustand="{{ action }}" aria-pressed="false"{% endif %}
+              {% if shortcut %}aria-keyshortcuts="{{ shortcut }}"{% endif %}>
+        <i aria-hidden="true">{{ icon }}</i>
+      </button>
+      {% endmacro %}
+      <details class="gd-editor-tools" open>
+        <summary>Formatierung</summary>
+        <div class="gd-ribbon" role="group" aria-label="Formatierung">
+          <div class="gd-ribbon-group" role="group" aria-labelledby="format-verlauf">
+            <span class="gd-ribbon-caption" id="format-verlauf">Verlauf</span>
+            <div class="gd-ribbon-row">
+              {{ command("undo", "undo", "Rückgängig") }}
+              {{ command("redo", "redo", "Wiederholen") }}
+            </div>
           </div>
-          <span class="gd-ribbon-caption">Verlauf</span>
-        </div>
-        <div class="gd-ribbon-group">
-          <div class="gd-ribbon-row">
-            <select class="gd-ribbon-select" id="ribbon-format" title="Formatvorlage" aria-label="Formatvorlage">
+          <div class="gd-ribbon-group">
+            <label class="gd-ribbon-caption" for="ribbon-format">Formatvorlage</label>
+            <select class="gd-ribbon-select" id="ribbon-format">
               <option value="p">Fließtext</option>
               <option value="h1">Überschrift 1</option>
               <option value="h2">Überschrift 2</option>
               <option value="h3">Überschrift 3</option>
+              <option value="h4">Überschrift 4</option>
               <option value="blockquote">Zitat</option>
               <option value="pre">Quelltext</option>
             </select>
           </div>
-          <span class="gd-ribbon-caption">Formatvorlage</span>
-        </div>
-        <div class="gd-ribbon-group">
-          <div class="gd-ribbon-row">
-            <button type="button" class="gd-ribbon-btn" data-cmd="bold" data-zustand="bold" title="Fett (Strg+B)"><i>format_bold</i></button>
-            <button type="button" class="gd-ribbon-btn" data-cmd="italic" data-zustand="italic" title="Kursiv (Strg+I)"><i>format_italic</i></button>
-            <button type="button" class="gd-ribbon-btn" data-cmd="underline" data-zustand="underline" title="Unterstrichen (Strg+U)"><i>format_underlined</i></button>
-            <button type="button" class="gd-ribbon-btn" data-cmd="strikeThrough" data-zustand="strikeThrough" title="Durchgestrichen"><i>strikethrough_s</i></button>
-            <button type="button" class="gd-ribbon-btn" data-cmd="removeFormat" title="Formatierung entfernen"><i>format_clear</i></button>
+          <div class="gd-ribbon-group" role="group" aria-labelledby="format-schrift">
+            <span class="gd-ribbon-caption" id="format-schrift">Schrift</span>
+            <div class="gd-ribbon-row">
+              {{ command("bold", "format_bold", "Fett", true, "Control+B Meta+B") }}
+              {{ command("italic", "format_italic", "Kursiv", true, "Control+I Meta+I") }}
+              {{ command("underline", "format_underlined", "Unterstrichen", true, "Control+U Meta+U") }}
+              {{ command("strikeThrough", "strikethrough_s", "Durchgestrichen", true) }}
+              {{ command("removeFormat", "format_clear", "Formatierung entfernen") }}
+            </div>
           </div>
-          <span class="gd-ribbon-caption">Schrift</span>
-        </div>
-        <div class="gd-ribbon-group">
-          <div class="gd-ribbon-row">
-            <button type="button" class="gd-ribbon-btn" data-cmd="insertUnorderedList" data-zustand="insertUnorderedList" title="Aufzählung"><i>format_list_bulleted</i></button>
-            <button type="button" class="gd-ribbon-btn" data-cmd="insertOrderedList" data-zustand="insertOrderedList" title="Nummerierte Liste"><i>format_list_numbered</i></button>
-            <button type="button" class="gd-ribbon-btn" data-cmd="outdent" title="Einzug verkleinern"><i>format_indent_decrease</i></button>
-            <button type="button" class="gd-ribbon-btn" data-cmd="indent" title="Einzug vergrößern"><i>format_indent_increase</i></button>
+          <div class="gd-ribbon-group" role="group" aria-labelledby="format-absatz">
+            <span class="gd-ribbon-caption" id="format-absatz">Absatz</span>
+            <div class="gd-ribbon-row">
+              {{ command("insertUnorderedList", "format_list_bulleted", "Aufzählung", true) }}
+              {{ command("insertOrderedList", "format_list_numbered", "Nummerierte Liste", true) }}
+              {{ command("outdent", "format_indent_decrease", "Einzug verkleinern") }}
+              {{ command("indent", "format_indent_increase", "Einzug vergrößern") }}
+            </div>
           </div>
-          <span class="gd-ribbon-caption">Absatz</span>
-        </div>
-        <div class="gd-ribbon-group">
-          <div class="gd-ribbon-row">
-            <button type="button" class="gd-ribbon-btn" data-link="1" title="Link einfügen"><i>link</i></button>
-            <button type="button" class="gd-ribbon-btn" data-cmd="unlink" title="Link entfernen"><i>link_off</i></button>
+          <div class="gd-ribbon-group" role="group" aria-labelledby="format-links">
+            <span class="gd-ribbon-caption" id="format-links">Links</span>
+            <div class="gd-ribbon-row">
+              <button type="button" class="gd-ribbon-btn" id="editor-add-link" aria-keyshortcuts="Control+K Meta+K">
+                <i aria-hidden="true">link</i> Link einfügen
+              </button>
+              {{ command("unlink", "link_off", "Link entfernen") }}
+            </div>
           </div>
-          <span class="gd-ribbon-caption">Einfügen</span>
+          <div class="gd-ribbon-group" role="group" aria-labelledby="format-insert">
+            <span class="gd-ribbon-caption" id="format-insert">Einfügen</span>
+            <div class="gd-ribbon-row">
+              <button type="button" class="gd-ribbon-btn" data-insert-dialog="editor-image-dialog">
+                <i aria-hidden="true">image</i> Bild
+              </button>
+              <button type="button" class="gd-ribbon-btn" data-insert-dialog="editor-table-dialog">
+                <i aria-hidden="true">table_chart</i> Tabelle
+              </button>
+            </div>
+          </div>
         </div>
+      </details>
+      <dialog class="gd-dialog" id="editor-link-dialog" aria-labelledby="editor-link-title">
+        <form class="gd-stack" hx-boost="false">
+          <h2 class="kern-heading-small" id="editor-link-title">Link einfügen</h2>
+          <div class="kern-form-input">
+            <label class="kern-label" for="editor-link-url">Link-Adresse</label>
+            <input id="editor-link-url" class="kern-form-input__input" type="url" required autofocus
+                   placeholder="https://beispiel.de">
+          </div>
+          <div class="gd-dialog-actions">
+            <button type="button" class="kern-btn kern-btn--secondary" id="editor-link-cancel">
+              <span class="kern-label">Abbrechen</span>
+            </button>
+            <button type="submit" class="kern-btn kern-btn--primary"><span class="kern-label">Einfügen</span></button>
+          </div>
+        </form>
+      </dialog>
+      <dialog class="gd-dialog" id="editor-image-dialog" aria-labelledby="editor-image-title">
+        <form class="gd-stack" hx-boost="false">
+          <h2 class="kern-heading-small" id="editor-image-title">Bild einfügen</h2>
+          <div class="kern-form-input">
+            <label class="kern-label" for="editor-image-file">Bilddatei</label>
+            <input id="editor-image-file" class="gd-file-input" type="file"
+                   accept="image/png,image/jpeg,image/webp" aria-describedby="editor-image-limit" required>
+            <p class="kern-body--small" id="editor-image-limit">PNG, JPEG oder WebP, bis zu 2 MB (auch per Strg+V oder Drag &amp; Drop im Dokument).</p>
+          </div>
+          <div id="editor-image-preview-wrap" class="gd-editor-img-preview" hidden>
+            <img id="editor-image-preview" alt="">
+            <span id="editor-image-meta" class="kern-body--small kern-body--muted"></span>
+          </div>
+          <div class="kern-form-input">
+            <label class="kern-label" for="editor-image-alt">Alternativtext</label>
+            <input id="editor-image-alt" class="kern-form-input__input" type="text"
+                   maxlength="400" required aria-describedby="editor-image-description">
+            <p class="kern-body--small" id="editor-image-description">Beschreiben Sie kurz, was das Bild vermittelt (bleibt auch im Word-/ODT-Export erhalten).</p>
+          </div>
+          <p class="gd-error-text" role="alert" id="editor-image-error"></p>
+          <div class="gd-dialog-actions">
+            <button type="button" class="kern-btn kern-btn--secondary" data-insert-cancel>
+              <span class="kern-label">Abbrechen</span>
+            </button>
+            <button type="submit" class="kern-btn kern-btn--primary"><span class="kern-label">Bild einfügen</span></button>
+          </div>
+        </form>
+      </dialog>
+      <dialog class="gd-dialog" id="editor-table-dialog" aria-labelledby="editor-table-title">
+        <form class="gd-stack" hx-boost="false">
+          <h2 class="kern-heading-small" id="editor-table-title">Tabelle einfügen</h2>
+          <div class="gd-row gd-editor-table-size">
+            <div class="kern-form-input">
+              <label class="kern-label" for="editor-table-columns">Spalten</label>
+              <input id="editor-table-columns" class="kern-form-input__input" type="number"
+                     min="1" max="10" value="3" required>
+            </div>
+            <div class="kern-form-input">
+              <label class="kern-label" for="editor-table-rows">Zeilen</label>
+              <input id="editor-table-rows" class="kern-form-input__input" type="number"
+                     min="1" max="30" value="4" required>
+            </div>
+          </div>
+          <div class="kern-form-input">
+            <label class="kern-label" for="editor-table-caption">Tabellenbeschriftung (optional)</label>
+            <input id="editor-table-caption" class="kern-form-input__input" type="text" maxlength="160">
+          </div>
+          <label class="gd-row">
+            <input id="editor-table-header" type="checkbox" checked> Erste Zeile als Kopfzeile
+          </label>
+          <div class="gd-dialog-actions">
+            <button type="button" class="kern-btn kern-btn--secondary" data-insert-cancel>
+              <span class="kern-label">Abbrechen</span>
+            </button>
+            <button type="submit" class="kern-btn kern-btn--primary"><span class="kern-label">Tabelle einfügen</span></button>
+          </div>
+        </form>
+      </dialog>
+      <div id="editor-table-toolbar" class="gd-editor-ctxbar" role="toolbar" aria-label="Tabelle bearbeiten" hidden>
+        <span class="gd-editor-ctxbar__label"><i aria-hidden="true">table_chart</i> Tabelle</span>
+        <button type="button" class="gd-ribbon-btn" data-table-op="row-above" title="Zeile darüber einfügen">
+          <i aria-hidden="true">add_row_above</i> Zeile darüber
+        </button>
+        <button type="button" class="gd-ribbon-btn" data-table-op="row-below" title="Zeile darunter einfügen">
+          <i aria-hidden="true">add_row_below</i> Zeile darunter
+        </button>
+        <button type="button" class="gd-ribbon-btn" data-table-op="col-left" title="Spalte links einfügen">
+          <i aria-hidden="true">add_column_left</i> Spalte links
+        </button>
+        <button type="button" class="gd-ribbon-btn" data-table-op="col-right" title="Spalte rechts einfügen">
+          <i aria-hidden="true">add_column_right</i> Spalte rechts
+        </button>
+        <button type="button" class="gd-ribbon-btn" data-table-op="del-row" title="Aktuelle Zeile löschen">
+          <i aria-hidden="true">table_rows</i> Zeile löschen
+        </button>
+        <button type="button" class="gd-ribbon-btn" data-table-op="del-col" title="Aktuelle Spalte löschen">
+          <i aria-hidden="true">view_column</i> Spalte löschen
+        </button>
+        <button type="button" class="gd-ribbon-btn gd-error-text" data-table-op="del-table" title="Gesamte Tabelle entfernen">
+          <i aria-hidden="true">delete</i> Tabelle löschen
+        </button>
+      </div>
+      <div id="editor-image-toolbar" class="gd-editor-ctxbar" role="toolbar" aria-label="Bild bearbeiten" hidden>
+        <span class="gd-editor-ctxbar__label"><i aria-hidden="true">image</i> Bild</span>
+        <label class="kern-sr-only" for="editor-image-alt-edit">Alternativtext</label>
+        <input id="editor-image-alt-edit" class="gd-editor-ctxbar__input" type="text"
+               maxlength="400" placeholder="Alternativtext …">
+        <button type="button" class="gd-ribbon-btn" id="editor-image-alt-save" title="Alternativtext übernehmen">
+          <i aria-hidden="true">check</i> Übernehmen
+        </button>
+        <button type="button" class="gd-ribbon-btn gd-error-text" id="editor-image-remove" title="Bild entfernen">
+          <i aria-hidden="true">delete</i> Bild löschen
+        </button>
       </div>
       {% endif %}
 
+      <details class="gd-editor-outline">
+        <summary>
+          <span>Dokumentgliederung <span id="editor-outline-count" class="kern-body--small kern-body--muted"></span></span>
+        </summary>
+        <nav aria-label="Dokumentgliederung">
+          <p id="editor-outline-empty" class="kern-body--small">Sobald das Dokument Überschriften enthält, stehen sie hier zur Auswahl.</p>
+          <ol id="editor-outline-list" role="list"></ol>
+          {% if can_edit %}
+          <div id="editor-outline-actions" class="gd-editor-outline-actions" hidden>
+            <button type="button" class="kern-btn kern-btn--secondary kern-btn--x-small" id="editor-insert-toc">
+              <i aria-hidden="true">toc</i><span class="kern-label">Als Inhaltsverzeichnis einfügen</span>
+            </button>
+          </div>
+          {% endif %}
+        </nav>
+      </details>
+
       <div class="gd-editor-canvas">
-        <div id="editor-rte" class="gd-rte gd-page" {% if can_edit %}contenteditable="true"{% endif %}
-             role="textbox" aria-multiline="true">{{ doc.content | safe }}</div>
+        <div id="editor-rte" class="gd-rte gd-page"
+             {% if can_edit %}contenteditable="true" role="textbox" aria-multiline="true"
+             aria-label="Dokumentinhalt"{% endif %}>{{ doc.content | safe }}</div>
       </div>
-      {% if not can_edit %}
-      <p class="kern-body--small kern-body--muted">Nur-Lese-Ansicht — zum Bearbeiten wird die Rolle „Bearbeiter" benötigt.</p>
-      {% endif %}
+      <footer class="gd-editor-footer">
+        <span id="editor-word-count"></span>
+        <span>A4-Ansicht</span>
+      </footer>
     </div>
 
     {% if can_edit %}
@@ -114,14 +292,14 @@
       <div class="gd-ki-kopf">
         <i aria-hidden="true">robot_2</i>
         <strong class="gd-grow">KI-Assistent</strong>
-        <button type="button" class="gd-icon-btn" id="ki-schliessen" title="Panel schließen"><i>close</i></button>
+        <button type="button" class="gd-icon-btn" id="ki-schliessen" aria-label="KI-Assistent schließen" title="Schließen">
+          <i aria-hidden="true">close</i>
+        </button>
       </div>
       <div class="gd-ki-verlauf" id="ki-verlauf">
-        <p class="gd-ki-hinweis">Stellen Sie Fragen zum Dokument oder lassen Sie Textstellen
-           überarbeiten. Der Assistent kennt die Wissensbasis des Projekts und die anderen
-           Dokumente. Im Modus <strong>Bearbeiten</strong> ersetzt die Antwort die markierte
-           Stelle; ohne Markierung wird neuer Inhalt an der Einfügemarke ergänzt —
-           rückgängig mit Strg+Z.</p>
+        <p class="gd-ki-hinweis">Stellen Sie Fragen zum Dokument oder wählen Sie
+          <strong>Bearbeiten</strong>, um markierten Text zu ersetzen. Ohne Markierung
+          fügt der Assistent Text an der Einfügemarke ein.</p>
       </div>
       <div class="gd-ki-fuss">
         <div class="gd-ki-modus" role="group" aria-label="Modus">
@@ -134,7 +312,7 @@
         <div class="gd-ki-eingabe">
           <textarea id="ki-frage" rows="2" placeholder="Frage oder Anweisung …"
                     aria-label="Frage an den KI-Assistenten"></textarea>
-          <button type="button" class="kern-btn kern-btn--primary" id="ki-senden" title="Senden (Strg+Enter)">
+          <button type="button" class="kern-btn kern-btn--primary" id="ki-senden" aria-label="Nachricht senden" title="Senden (Strg+Enter)">
             <i aria-hidden="true">send</i>
           </button>
         </div>

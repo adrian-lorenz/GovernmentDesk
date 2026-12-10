@@ -3,63 +3,42 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="kern-card kern-card--hug gd-hero">
-  <div class="kern-card__container">
-    <div class="kern-card__header">
-      <h1 class="kern-heading-large">
-        {% if platform_logo_hash %}
-        <img class="gd-heading-logo" src="/branding/logo?v={{ platform_logo_hash }}" alt="">
-        {% else %}
-        <i aria-hidden="true">account_balance</i>
-        {% endif %}
-        Willkommen bei {{ platform_name }}
-      </h1>
-    </div>
-    <div class="kern-card__body">
-      <p class="kern-body">Souveräne KI/RAG-Plattform für Behörden — Dokumente einbetten,
-         durchsuchen und in projektbasierten Chats mit Quellenangaben nutzen.</p>
-    </div>
-    <div class="kern-card__footer">
+<div class="gd-home">
+  <div class="gd-hero">
+    <div class="gd-hero-content">
+      <h1>Mit Dokumenten arbeiten und Antworten finden</h1>
+      <p class="kern-body">Organisieren Sie Ihre Wissensbasis in Projekten. Stellen Sie im Chat Fragen zu Ihren Dokumenten und prüfen Sie die Antworten anhand der verlinkten Quellen.</p>
       <a class="kern-btn kern-btn--primary" href="/projects">
-        <i aria-hidden="true">folder</i><span class="kern-label">Zu den Projekten</span>
+        <i aria-hidden="true">folder_open</i><span class="kern-label">Zu den Projekten</span>
       </a>
     </div>
   </div>
-</div>
 
-<div class="gd-cards gd-mt">
-  <div class="kern-card">
-    <div class="kern-card__container">
-      <div class="kern-card__header">
-        <h2 class="kern-heading-small"><i aria-hidden="true">upload_file</i> Dokumente</h2>
-      </div>
-      <div class="kern-card__body">
-        <p class="kern-body--small">PDF, DOCX, ODT, TXT, MD &amp; HTML einbetten —
-           lokal verarbeitet, ohne Datenabfluss.</p>
-      </div>
-    </div>
-  </div>
-  <div class="kern-card">
-    <div class="kern-card__container">
-      <div class="kern-card__header">
-        <h2 class="kern-heading-small"><i aria-hidden="true">forum</i> Chats mit Quellen</h2>
-      </div>
-      <div class="kern-card__body">
-        <p class="kern-body--small">Projektbezogene Antworten mit nachvollziehbaren
-           Quellenangaben aus Ihren Dokumenten.</p>
-      </div>
-    </div>
-  </div>
-  <div class="kern-card">
-    <div class="kern-card__container">
-      <div class="kern-card__header">
-        <h2 class="kern-heading-small"><i aria-hidden="true">shield_lock</i> Souverän betrieben</h2>
-      </div>
-      <div class="kern-card__body">
-        <p class="kern-body--small">Eigene Modelle via Ollama, On-Premises,
-           auditierbar — keine Abhängigkeit von Cloud-Anbietern.</p>
-      </div>
-    </div>
-  </div>
+  <section class="gd-home-workflow" aria-labelledby="gd-workflow-title">
+    <h2 class="kern-heading-medium" id="gd-workflow-title">So starten Sie</h2>
+    <ol class="gd-cards" role="list">
+      <li class="kern-card">
+        <div class="kern-card__container">
+          <span class="gd-feature-icon"><i aria-hidden="true">create_new_folder</i></span>
+          <h3 class="kern-heading-small">Projekt öffnen</h3>
+          <p class="kern-body">Wählen Sie ein bestehendes Projekt oder legen Sie eines an.</p>
+        </div>
+      </li>
+      <li class="kern-card">
+        <div class="kern-card__container">
+          <span class="gd-feature-icon"><i aria-hidden="true">upload_file</i></span>
+          <h3 class="kern-heading-small">Wissensbasis füllen</h3>
+          <p class="kern-body">Fügen Sie in der Wissensbasis die Dateien hinzu, die der Chat durchsuchen soll.</p>
+        </div>
+      </li>
+      <li class="kern-card">
+        <div class="kern-card__container">
+          <span class="gd-feature-icon"><i aria-hidden="true">forum</i></span>
+          <h3 class="kern-heading-small">Fragen stellen</h3>
+          <p class="kern-body">Starten Sie einen Chat und öffnen Sie die Quellen direkt aus der Antwort.</p>
+        </div>
+      </li>
+    </ol>
+  </section>
 </div>
 {% endblock %}

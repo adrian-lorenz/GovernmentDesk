@@ -53,6 +53,9 @@ async def create_project(
         qdrant_collection=collection_name_for_project(project_id),
     )
     db.add(project)
+    # Erst das Projekt flushen, bevor abhängige FK-Einträge (ProjectMember, ChatConfig)
+    # eingefügt werden — ChatConfig hat keine ORM-Relationship zu Project.
+    await db.flush()
     db.add(ProjectMember(project_id=project_id, user_id=owner.id, role=ProjectRole.OWNER))
     if create_model_chat_profile:
         db.add(
@@ -74,7 +77,10 @@ async def create_project(
         )
     await db.flush()
 
-    store = VectorStore()
+    from govdesk.core.app_settings import get_runtime_config
+
+    cfg = await get_runtime_config(db)
+    store = VectorStore(cfg.qdrant_url)
     try:
         await store.ensure_collection(project.qdrant_collection, embedding_dimensions)
     finally:
@@ -119,7 +125,10 @@ async def delete_project_permanently(db: AsyncSession, project: Project) -> None
         if pfad:
             delete_file(pfad)
 
-    store = VectorStore()
+    from govdesk.core.app_settings import get_runtime_config
+
+    cfg = await get_runtime_config(db)
+    store = VectorStore(cfg.qdrant_url)
     try:
         await store.drop_collection(project.qdrant_collection)
     finally:

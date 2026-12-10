@@ -108,7 +108,6 @@ async def _import_cli(file: str, owner: str) -> None:
     from sqlalchemy import select
 
     from govdesk.core.app_settings import get_runtime_config
-    from govdesk.core.config import get_settings
     from govdesk.db.models import User
     from govdesk.db.session import get_session_factory
     from govdesk.porting import import_project_archive
@@ -123,7 +122,7 @@ async def _import_cli(file: str, owner: str) -> None:
             raise SystemExit(1)
         cfg = await get_runtime_config(db)
         project, doc_ids = await import_project_archive(
-            db, user, data, cfg.embedding_model, get_settings().embedding_dimensions
+            db, user, data, cfg.embedding_model, cfg.embedding_dimensions
         )
         await db.commit()
     async with queue.open_async():

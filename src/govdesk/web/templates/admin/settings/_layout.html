@@ -5,43 +5,47 @@
 {% extends "base.html" %}
 {% block title %}Einstellungen — {{ platform_name }}{% endblock %}
 
-{% block nav %}
-<a class="kern-btn kern-btn--secondary kern-btn--x-small" href="/projects">
-  <i aria-hidden="true">arrow_back</i><span class="kern-label">Projekte</span>
-</a>
-<a class="kern-btn kern-btn--secondary kern-btn--x-small" href="/admin/users">
-  <i aria-hidden="true">group</i><span class="kern-label">Nutzer</span>
-</a>
-{% endblock %}
-
 {% block content %}
 <div class="gd-page-head">
   <h1 class="kern-heading-large gd-grow"><i aria-hidden="true">settings</i> Plattform-Einstellungen</h1>
 </div>
 
-{% set items = [
-  ("branding", "badge", "Branding"),
-  ("ki", "smart_toy", "KI & Modelle"),
-  ("reranking", "sort", "Reranking"),
-  ("guardrails", "shield", "Guardrails"),
-  ("connectoren", "extension", "Connectoren"),
-  ("qdrant", "database", "Qdrant"),
-  ("api-keys", "key", "API-Keys"),
-  ("sichtbarkeit", "visibility", "Sichtbarkeit"),
-  ("passwort", "password", "Passwort-Richtlinie"),
-  ("anmeldung", "lock", "Anmeldung"),
-  ("system", "monitor_heart", "System & Dienste"),
-  ("queue", "pending_actions", "Warteschlange"),
+{% set groups = [
+  ("Plattform", [
+    ("branding", "badge", "Branding"),
+    ("sichtbarkeit", "visibility", "Sichtbarkeit"),
+  ]),
+  ("Zugang", [
+    ("anmeldung", "lock", "Anmeldung"),
+    ("passwort", "password", "Passwort-Richtlinie"),
+    ("api-keys", "key", "API-Schlüssel"),
+  ]),
+  ("KI und Wissensbasis", [
+    ("ki", "smart_toy", "KI & Modelle"),
+    ("guardrails", "shield", "Guardrails"),
+    ("reranking", "sort", "Reranking"),
+    ("connectoren", "extension", "Connectoren"),
+    ("qdrant", "database", "Qdrant"),
+  ]),
+  ("Betrieb", [
+    ("system", "monitor_heart", "System & Dienste"),
+    ("queue", "pending_actions", "Warteschlange"),
+  ]),
 ] %}
 
 <div class="gd-sidenav">
-  <aside class="gd-sidenav-menu">
-    {% for key, icon, label in items %}
-    <a href="/admin/settings/{{ key }}" class="{{ 'aktiv' if active == key }}">
-      <i>{{ icon }}</i> {{ label }}
-    </a>
+  <nav class="gd-sidenav-menu" aria-label="Einstellungsbereiche">
+    {% for heading, items in groups %}
+    <div class="gd-sidenav-group" role="group" aria-labelledby="gd-settings-group-{{ loop.index }}">
+      <p class="gd-sidenav-heading" id="gd-settings-group-{{ loop.index }}">{{ heading }}</p>
+      {% for key, icon, label in items %}
+      <a href="/admin/settings/{{ key }}"{% if active == key %} aria-current="page"{% endif %}>
+        <i aria-hidden="true">{{ icon }}</i> {{ label }}
+      </a>
+      {% endfor %}
+    </div>
     {% endfor %}
-  </aside>
+  </nav>
 
   <div class="gd-sidenav-body">
     {% block settings_body %}{% endblock %}

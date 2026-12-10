@@ -72,6 +72,7 @@ class ChatMessage(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     content: Mapped[str] = mapped_column(Text)
     citations: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    attachments: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     model: Mapped[str | None] = mapped_column(String(120))
     model_knowledge_used: Mapped[bool] = mapped_column(Boolean, default=False)
     model_chat_used: Mapped[bool] = mapped_column(Boolean, default=False)

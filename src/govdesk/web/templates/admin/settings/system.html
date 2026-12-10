@@ -4,45 +4,146 @@
 {% set active = "system" %}
 
 {% block settings_body %}
-<div class="kern-card kern-card--hug">
-  <div class="kern-card__container">
-    <div class="kern-card__header gd-row">
-      <h2 class="kern-heading-small gd-grow"><i aria-hidden="true">monitor_heart</i> Dienste-Status</h2>
-      <a class="gd-icon-btn" href="/admin/settings/system" title="Aktualisieren"><i>refresh</i></a>
-    </div>
-    <div class="kern-card__body">
-      <ul class="gd-doc-liste kern-w-full">
-        {% for s in services %}
-        <li class="gd-doc-row">
-          {% if s.ok %}<i class="gd-success-text">check_circle</i>
-          {% else %}<i class="gd-error-text">cancel</i>{% endif %}
-          <div class="gd-grow">
-            <strong>{{ s.name }}</strong>
-            <div class="kern-body--small kern-body--muted">{{ s.detail }}</div>
-          </div>
-        </li>
-        {% endfor %}
-      </ul>
-      <p class="kern-body--small kern-body--muted">Aktives Chat-Modell: <strong>{{ cfg.chat_model }}</strong></p>
+<div class="gd-stack">
+  {% if cfg.undecryptable_keys %}
+  <div class="kern-card kern-card--hug">
+    <div class="kern-card__container">
+      <div class="kern-card__body">
+        <p class="kern-body gd-error-text">
+          <i aria-hidden="true">warning</i>
+          <strong>{{ cfg.undecryptable_keys | length }} verschlüsselte Einstellung(en) konnten mit dem aktuellen
+          <code>GOVDESK_SECRET_KEY</code> nicht entschlüsselt werden.</strong>
+          Bitte prüfen Sie den Master-Schlüssel in Ihrer Umgebung bzw. <code>.env</code>.
+        </p>
+      </div>
     </div>
   </div>
-</div>
-
-<div class="kern-card kern-card--hug">
-  <div class="kern-card__container">
-    <div class="kern-card__header">
-      <h2 class="kern-heading-small"><i aria-hidden="true">info</i> System-Info</h2>
+  {% endif %}
+  <div class="kern-card kern-card--hug">
+    <div class="kern-card__container">
+      <div class="kern-card__header gd-row">
+        <h2 class="kern-heading-small gd-grow"><i aria-hidden="true">monitor_heart</i> Dienste-Status</h2>
+        <a class="gd-icon-btn" href="/admin/settings/system" title="Aktualisieren"><i>refresh</i></a>
+      </div>
+      <div class="kern-card__body">
+        <ul class="gd-doc-liste kern-w-full">
+          {% for s in services %}
+          <li class="gd-doc-row">
+            {% if s.ok %}<i class="gd-success-text">check_circle</i>
+            {% else %}<i class="gd-error-text">cancel</i>{% endif %}
+            <div class="gd-grow">
+              <strong>{{ s.name }}</strong>
+              <div class="kern-body--small kern-body--muted">{{ s.detail }}</div>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        <p class="kern-body--small kern-body--muted">
+          Aktive LLM-Schnittstelle: <strong>{{ cfg.active_provider_spec.name }}</strong> ·
+          Aktives Chat-Modell: <strong>{{ cfg.chat_model }}</strong>
+        </p>
+      </div>
     </div>
-    <div class="kern-card__body">
-      <ul class="gd-doc-liste kern-w-full">
-        {% for e in env_info %}
-        <li class="gd-doc-row">
-          <div class="gd-grow kern-body--small"><strong>{{ e.label }}</strong></div>
-          <span class="kern-body--small">{{ e.value }}</span>
-        </li>
-        {% endfor %}
-      </ul>
-      <p class="kern-body--small kern-body--muted">Werte aus der Server-Umgebung (.env) — nur lesbar.</p>
+  </div>
+
+  <form method="post" action="/admin/settings/system" class="gd-stack">
+    <div class="kern-card kern-card--hug">
+      <div class="kern-card__container">
+        <div class="kern-card__header">
+          <h2 class="kern-heading-small"><i aria-hidden="true">encrypted</i> Plattform-Konfiguration (verschlüsselt in DB)</h2>
+          <p class="kern-body--small kern-body--muted">
+            Diese Einstellungen werden Fernet-verschlüsselt in der Datenbank gespeichert und überschreiben
+            die <code>.env</code>-Startwerte.
+          </p>
+        </div>
+        <div class="kern-card__body gd-stack">
+          <div class="kern-form-input">
+            <label class="kern-label" for="sys-qdrant-url">Qdrant-URL (Vektordatenbank)</label>
+            <input class="kern-form-input__input" type="url" id="sys-qdrant-url" name="qdrant_url"
+                   value="{{ cfg.qdrant_url }}" required>
+          </div>
+
+          <div class="kern-form-input">
+            <label class="kern-label" for="sys-emb-dims">Embedding-Dimensionen (Standard für neue Projekte)</label>
+            <input class="kern-form-input__input" type="number" id="sys-emb-dims"
+                   name="embedding_dimensions" min="64" max="8192"
+                   value="{{ cfg.embedding_dimensions }}" required>
+            <p class="kern-hint">Für <code>bge-m3</code> ist 1024 korrekt. Bestehende Projekte behalten ihre Dimension.</p>
+          </div>
+
+          <hr class="kern-divider">
+
+          <div class="kern-form-check">
+            <input class="kern-form-check__checkbox" type="checkbox" id="sys-cookie-secure"
+                   name="cookie_secure" value="true" {% if cfg.cookie_secure %}checked{% endif %}>
+            <label class="kern-label" for="sys-cookie-secure">Sichere Cookies (nur über HTTPS)</label>
+          </div>
+          <p class="kern-hint">Hinter einem TLS-Reverse-Proxy aktivieren; für lokalen HTTP-Test deaktiviert lassen.</p>
+
+          <div class="kern-row">
+            <div class="kern-col-12 kern-col-6-md">
+              <div class="kern-form-input">
+                <label class="kern-label" for="sys-idle-hours">Session-Leerlauf (Stunden)</label>
+                <input class="kern-form-input__input" type="number" id="sys-idle-hours"
+                       name="session_idle_hours" min="1" max="720"
+                       value="{{ cfg.session_idle_hours }}" required>
+              </div>
+            </div>
+            <div class="kern-col-12 kern-col-6-md">
+              <div class="kern-form-input">
+                <label class="kern-label" for="sys-max-days">Session-Maximaldauer (Tage)</label>
+                <input class="kern-form-input__input" type="number" id="sys-max-days"
+                       name="session_max_days" min="1" max="365"
+                       value="{{ cfg.session_max_days }}" required>
+              </div>
+            </div>
+          </div>
+
+          <hr class="kern-divider">
+
+          <div class="kern-form-check">
+            <input class="kern-form-check__checkbox" type="checkbox" id="sys-doc-convert"
+                   name="enable_doc_convert" value="true" {% if cfg.enable_doc_convert %}checked{% endif %}>
+            <label class="kern-label" for="sys-doc-convert">Legacy-.doc-Konvertierung via LibreOffice aktivieren</label>
+          </div>
+          <p class="kern-hint">Setzt eine installierte LibreOffice-Runtime (<code>soffice</code>) im Container/Host voraus.</p>
+
+          <div class="kern-form-check">
+            <input class="kern-form-check__checkbox" type="checkbox" id="sys-crawler-private"
+                   name="crawler_allow_private_urls" value="true" {% if cfg.crawler_allow_private_urls %}checked{% endif %}>
+            <label class="kern-label" for="sys-crawler-private">Web-Crawler für interne/private Netze (Intranet) freigeben</label>
+          </div>
+          <p class="kern-hint">Standardmäßig deaktiviert (SSRF-Schutz blockiert Loopback, RFC-1918 und Cloud-Metadata-IPs).</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="gd-dialog-actions">
+      <button type="submit" class="kern-btn kern-btn--primary">
+        <i aria-hidden="true">save</i><span class="kern-label">Verschlüsselt speichern</span>
+      </button>
+    </div>
+  </form>
+
+  <div class="kern-card kern-card--hug">
+    <div class="kern-card__container">
+      <div class="kern-card__header">
+        <h2 class="kern-heading-small"><i aria-hidden="true">info</i> Bootstrap-Umgebung (.env)</h2>
+      </div>
+      <div class="kern-card__body">
+        <ul class="gd-doc-liste kern-w-full">
+          {% for e in bootstrap_info %}
+          <li class="gd-doc-row">
+            <div class="gd-grow kern-body--small"><strong>{{ e.label }}</strong></div>
+            <span class="kern-body--small">{{ e.value }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        <p class="kern-body--small kern-body--muted">
+          Nur Datenbankverbindung, Master-Schlüssel (für die DB-Verschlüsselung) und Datenverzeichnis
+          werden beim Containerstart aus der Umgebung gelesen.
+        </p>
+      </div>
     </div>
   </div>
 </div>

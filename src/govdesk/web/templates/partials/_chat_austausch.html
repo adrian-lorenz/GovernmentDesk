@@ -1,7 +1,10 @@
 {# SPDX-FileCopyrightText: 2026 GovDesk-Mitwirkende #}
 {# SPDX-License-Identifier: EUPL-1.2 #}
-{# Nach dem Absenden: Nutzer-Nachricht + Assistent-Bubble, die sich per SSE füllt #}
-<div class="msg-user">{{ frage }}</div>
+{# Nach dem Absenden: Nutzer-Nachricht (+ Anhänge) + Assistent-Bubble, die sich per SSE füllt #}
+<div class="msg-user-wrap">
+  <div class="msg-user">{{ frage }}</div>
+  {% include "partials/_chat_attachments.html" %}
+</div>
 <div class="msg-assistant"
      hx-ext="sse"
      sse-connect="/projects/{{ project.id }}/chats/{{ chat.id }}/stream"

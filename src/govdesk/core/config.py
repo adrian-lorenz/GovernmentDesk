@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     # Sicherheit
     secret_key: str = "dev-unsicher-bitte-aendern"  # noqa: S105 — Dev-Fallback, Compose erzwingt eigenen Wert
     cookie_secure: bool = True
+    trusted_proxy: bool = False
     session_idle_hours: int = 8
     session_max_days: int = 7
 

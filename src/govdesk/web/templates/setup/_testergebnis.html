@@ -5,3 +5,8 @@
 {% else %}
 <p class="kern-body gd-error-text"><i aria-hidden="true">error</i> {{ detail }}</p>
 {% endif %}
+{% if ocr_models is defined and ocr_models %}
+<datalist id="ocr-models" hx-swap-oob="true">
+  {% for m in ocr_models %}<option value="{{ m }}"></option>{% endfor %}
+</datalist>
+{% endif %}

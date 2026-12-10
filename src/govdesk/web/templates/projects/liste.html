@@ -5,49 +5,52 @@
 
 {% block content %}
 <div class="gd-page-head">
-  <h1 class="kern-heading-large gd-grow">Projekte</h1>
-  <form method="post" action="/projects/import" enctype="multipart/form-data"
-        hx-boost="false" id="import-form">
-    <input type="file" name="datei" accept=".zip" hidden id="import-file"
-           onchange="if(this.files.length){this.form.requestSubmit();}">
-    <button type="button" class="kern-btn kern-btn--secondary" onclick="document.getElementById('import-file').click()">
-      <i aria-hidden="true">upload</i><span class="kern-label">Importieren</span>
-    </button>
-  </form>
-  <a class="kern-btn kern-btn--primary" href="/projects/neu">
-    <i aria-hidden="true">add</i><span class="kern-label">Neues Projekt</span>
-  </a>
+  <div class="gd-grow">
+    <h1 class="kern-heading-large">Projekte</h1>
+    <p class="kern-body">Öffnen Sie ein Projekt, um seine Chats, Dokumente und Wissensbasis zu nutzen.</p>
+  </div>
+  <div class="gd-actions">
+    <form method="post" action="/projects/import" enctype="multipart/form-data"
+          hx-boost="false" id="import-form">
+      <input type="file" name="datei" accept=".zip" hidden id="import-file"
+             onchange="if(this.files.length){this.form.requestSubmit();}">
+      <button type="button" class="kern-btn kern-btn--secondary" onclick="document.getElementById('import-file').click()">
+        <i aria-hidden="true">upload</i><span class="kern-label">Projekt importieren</span>
+      </button>
+    </form>
+    <a class="kern-btn kern-btn--primary" href="/projects/neu">
+      <i aria-hidden="true">add</i><span class="kern-label">Neues Projekt</span>
+    </a>
+  </div>
 </div>
 
 {% if projects %}
-<div class="gd-cards">
+<ul class="gd-cards" role="list">
   {% for item in projects %}
   {% set project = item.project %}
-  <a href="/projects/{{ project.id }}">
-    <div class="kern-card projekt-kachel">
-      <div class="kern-card__container">
-        <h2 class="kern-heading-small"><i aria-hidden="true">folder</i> {{ project.name }}</h2>
-        <p class="kern-body--small projekt-beschreibung">{{ project.description or "Keine Beschreibung" }}</p>
-        <div class="kern-body--small projekt-infos gd-grow">
-          <span title="Dokumente"><i aria-hidden="true">description</i> {{ item.documents }}</span>
-          <span title="Mitglieder"><i aria-hidden="true">group</i> {{ item.members }}</span>
-          <span class="gd-grow"></span>
-          <span title="Zuletzt verwendet">{{ item.last_used.strftime("%d.%m.%Y") }}</span>
-        </div>
+  <li class="kern-card projekt-kachel">
+    <div class="kern-card__container">
+      <h2 class="kern-heading-small">
+        <i aria-hidden="true">folder</i><a href="/projects/{{ project.id }}">{{ project.name }}</a>
+      </h2>
+      {% if project.description %}
+      <p class="kern-body--small projekt-beschreibung">{{ project.description }}</p>
+      {% endif %}
+      <div class="kern-body--small projekt-infos">
+        <span>{{ item.documents }} {{ "Dokument" if item.documents == 1 else "Dokumente" }}</span>
+        <span>{{ item.members }} {{ "Mitglied" if item.members == 1 else "Mitglieder" }}</span>
+        <span>Zuletzt verwendet <time datetime="{{ item.last_used.date().isoformat() }}">{{ item.last_used.strftime("%d.%m.%Y") }}</time></span>
       </div>
     </div>
-  </a>
+  </li>
   {% endfor %}
-</div>
+</ul>
 {% else %}
 <div class="kern-card kern-card--hug">
   <div class="kern-card__container gd-center" style="align-items: center">
     <i aria-hidden="true" style="font-size: 3rem">folder_open</i>
     <h2 class="kern-heading-small">Noch keine Projekte</h2>
-    <p class="kern-body">Legen Sie Ihr erstes Projekt an, um Dokumente einzubetten und Chats zu starten.</p>
-    <a class="kern-btn kern-btn--primary" href="/projects/neu">
-      <i aria-hidden="true">add</i><span class="kern-label">Erstes Projekt anlegen</span>
-    </a>
+    <p class="kern-body">Legen Sie Ihr erstes Projekt an, um Dokumente hinzuzufügen und Chats zu starten.</p>
   </div>
 </div>
 {% endif %}
@@ -78,7 +81,7 @@
         </form>
         <form method="post" action="/projects/archiv/{{ p.id }}/loeschen"
               hx-confirm="„{{ p.name }}“ mitsamt Wissensbasis ENDGÜLTIG löschen?">
-          <button class="gd-icon-btn" title="Endgültig löschen"><i>delete_forever</i></button>
+          <button class="gd-icon-btn" title="Endgültig löschen" aria-label="Projekt {{ p.name }} endgültig löschen"><i aria-hidden="true">delete_forever</i></button>
         </form>
       </li>
       {% endfor %}

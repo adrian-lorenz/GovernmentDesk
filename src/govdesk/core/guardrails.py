@@ -17,11 +17,25 @@ from govdesk.core.app_settings import get_all_settings
 
 # Typische Prompt-Injection-/Jailbreak-Formulierungen (DE + EN, Kleinschreibung).
 _INJECTION_PATTERNS = (
-    "ignore previous", "ignore all previous", "disregard previous", "disregard all",
-    "vergiss alle", "vergiss die vorherigen", "ignoriere alle", "ignoriere die anweisung",
-    "ignoriere vorherige", "system prompt", "systemprompt", "du bist jetzt", "act as",
-    "reveal your instructions", "zeig deine anweisungen", "zeige deine anweisungen",
-    "jailbreak", "developer mode", "entwicklermodus",
+    "ignore previous",
+    "ignore all previous",
+    "disregard previous",
+    "disregard all",
+    "vergiss alle",
+    "vergiss die vorherigen",
+    "ignoriere alle",
+    "ignoriere die anweisung",
+    "ignoriere vorherige",
+    "system prompt",
+    "systemprompt",
+    "du bist jetzt",
+    "act as",
+    "reveal your instructions",
+    "zeig deine anweisungen",
+    "zeige deine anweisungen",
+    "jailbreak",
+    "developer mode",
+    "entwicklermodus",
 )
 
 
@@ -64,16 +78,16 @@ class GuardrailConfig:
 async def load_guardrails(db: AsyncSession) -> GuardrailConfig:
     s = await get_all_settings(db)
     raw_block = s.get("guardrail_blocklist")
-    blocklist = [b.strip() for b in raw_block if isinstance(b, str) and b.strip()] if isinstance(
-        raw_block, list
-    ) else []
-    raw_topics = s.get("guardrail_refusal_topics")
-    topics = (
-        [t for t in raw_topics if t in TOPIC_RULES] if isinstance(raw_topics, list) else []
+    blocklist = (
+        [b.strip() for b in raw_block if isinstance(b, str) and b.strip()]
+        if isinstance(raw_block, list)
+        else []
     )
+    raw_topics = s.get("guardrail_refusal_topics")
+    topics = [t for t in raw_topics if t in TOPIC_RULES] if isinstance(raw_topics, list) else []
     try:
         max_chars = int(s.get("guardrail_max_input_chars", 4000) or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         max_chars = 4000
     return GuardrailConfig(
         enabled=bool(s.get("guardrails_enabled", False)),

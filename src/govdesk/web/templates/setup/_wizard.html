@@ -4,18 +4,110 @@
 {% block title %}Einrichtung — {{ platform_name }}{% endblock %}
 
 {% block content %}
-<div class="kern-card kern-card--hug" style="max-width: 46rem; margin: 2rem auto">
+<style>
+  .gd-wizard-card { max-width: 54rem; margin: 1.5rem auto; }
+  .gd-stepper {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .55rem;
+    margin-block-start: 1rem;
+  }
+  .gd-stepper__step {
+    display: flex; align-items: center; gap: .55rem;
+    padding: .55rem .75rem;
+    border: 1px solid var(--kern-color-layout-border);
+    border-radius: .65rem;
+    background: var(--kern-color-layout-background-hued);
+    color: var(--kern-color-layout-text-muted);
+    text-decoration: none;
+    text-align: start;
+    font-size: .88rem;
+  }
+  .gd-stepper__step--active {
+    border-color: var(--kern-color-action-default);
+    background: var(--kern-color-layout-background-default);
+    color: var(--kern-color-layout-text-default);
+    font-weight: 600;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--kern-color-action-default) 18%, transparent);
+  }
+  .gd-stepper__step--done {
+    border-color: color-mix(in srgb, var(--kern-color-feedback-success) 55%, var(--kern-color-layout-border));
+    color: var(--kern-color-layout-text-default);
+  }
+  .gd-stepper__step--done:hover { border-color: var(--kern-color-action-default); }
+  .gd-stepper__num {
+    inline-size: 1.65rem; block-size: 1.65rem; flex: 0 0 auto;
+    display: inline-grid; place-items: center; border-radius: 50%;
+    font-size: .82rem; font-weight: 700;
+    background: var(--kern-color-layout-border);
+    color: var(--kern-color-layout-text-default);
+  }
+  .gd-stepper__step--active .gd-stepper__num {
+    background: var(--kern-color-action-default);
+    color: var(--kern-color-action-on-default);
+  }
+  .gd-stepper__step--done .gd-stepper__num {
+    background: var(--kern-color-feedback-success);
+    color: #fff;
+  }
+  .gd-stepper__num i { font-size: 1rem; vertical-align: 0; }
+  .gd-wizard-details {
+    border: 1px solid var(--kern-color-layout-border);
+    border-radius: .65rem;
+    padding: .75rem .95rem;
+    background: var(--kern-color-layout-background-hued);
+  }
+  .gd-wizard-details > summary {
+    cursor: pointer; font-weight: 600;
+    display: flex; align-items: center; gap: .4rem;
+    list-style: none;
+  }
+  .gd-wizard-details > summary::-webkit-details-marker { display: none; }
+  .gd-wizard-details[open] > summary { margin-block-end: .75rem; }
+  .gd-pw-field { position: relative; display: flex; align-items: center; }
+  .gd-pw-field .kern-form-input__input { padding-inline-end: 2.75rem; inline-size: 100%; }
+  .gd-pw-toggle {
+    position: absolute; inset-inline-end: .35rem;
+    inline-size: 2.15rem; block-size: 2.15rem;
+    display: inline-grid; place-items: center;
+    border: 0; background: transparent; border-radius: .4rem;
+    color: var(--kern-color-layout-text-muted); cursor: pointer;
+  }
+  .gd-pw-toggle:hover { color: var(--kern-color-layout-text-default); }
+  .gd-pw-toggle i { font-size: 1.15rem; vertical-align: 0; }
+  @media (max-width: 40rem) {
+    .gd-stepper { grid-template-columns: 1fr; }
+  }
+</style>
+
+<div class="kern-card kern-card--hug gd-wizard-card">
   <div class="kern-card__container">
     <div class="kern-card__header gd-center">
       <h1 class="kern-heading-medium"><i aria-hidden="true">account_balance</i> GovDesk einrichten</h1>
-      <div class="gd-mt" aria-label="Einrichtungsschritte">
-        {% set schritte = [(1, "Systemcheck"), (2, "Ollama"), (3, "Modelle"), (4, "Administrator")] %}
-        {% for nr, name in schritte %}
-        <span class="kern-badge kern-badge--small {% if nr == schritt %}kern-badge--info{% elif nr < schritt %}kern-badge--success{% endif %}">
-          <span class="kern-label">{% if nr < schritt %}<i aria-hidden="true">check</i> {% endif %}{{ nr }}. {{ name }}</span>
-        </span>
+      <p class="kern-body--small kern-body--muted">
+        In 3 Schritten startklar · alle Zugangsdaten werden Fernet-verschlüsselt in der Datenbank gespeichert.
+      </p>
+      <nav class="gd-stepper" aria-label="Einrichtungsschritte">
+        {% set schritte = [
+          (1, "KI & System", "Provider & Modell"),
+          (2, "Modell-Test", "Vision, Docs & OCR"),
+          (3, "Admin & Login", "Konto & Start")
+        ] %}
+        {% for nr, name, sub in schritte %}
+          {% if nr < schritt %}
+          <a class="gd-stepper__step gd-stepper__step--done" href="/setup?schritt={{ nr }}">
+            <span class="gd-stepper__num"><i aria-hidden="true">check</i></span>
+            <span><strong>{{ name }}</strong><br><span class="kern-body--small kern-body--muted">{{ sub }}</span></span>
+          </a>
+          {% else %}
+          <div class="gd-stepper__step {% if nr == schritt %}gd-stepper__step--active{% endif %}"
+               {% if nr == schritt %}aria-current="step"{% endif %}>
+            <span class="gd-stepper__num">{{ nr }}</span>
+            <span><strong>{{ name }}</strong><br><span class="kern-body--small kern-body--muted">{{ sub }}</span></span>
+          </div>
+          {% endif %}
         {% endfor %}
-      </div>
+      </nav>
     </div>
     <hr class="kern-divider">
     <div class="kern-card__body gd-stack">

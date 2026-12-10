@@ -7,12 +7,13 @@ import logging
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from govdesk.auth.deps import CurrentUser, Db, ProjectEditor, ProjectViewer, has_min_role
 from govdesk.core.app_settings import get_runtime_config
 from govdesk.core.audit import audit
+from govdesk.core.uploads import UploadTooLargeError, read_upload_limited
 from govdesk.db.models import Collection, Document, DocumentStatus, ProjectRole
 from govdesk.documents import storage
 from govdesk.documents.highlight import render_page_with_highlights
@@ -57,40 +58,64 @@ async def upload_document(
     project: ProjectEditor,
     user: CurrentUser,
     db: Db,
-    datei: UploadFile,
+    datei: Annotated[UploadFile | None, File()] = None,
+    dateien: Annotated[list[UploadFile] | None, File()] = None,
     collection_id: Annotated[str, Form()] = "",
 ) -> RedirectResponse:
-    data = await datei.read()
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="Datei größer als 100 MB")
+    uploads = [u for u in (dateien or []) if u.filename]
+    if datei is not None and datei.filename:
+        uploads.insert(0, datei)
+    if not uploads:
+        raise HTTPException(status_code=422, detail="Keine Datei ausgewählt")
+
     parsed_collection_id = None
     if collection_id:
         collection = await db.get(Collection, uuid.UUID(collection_id))
         if collection is None or collection.project_id != project.id:
             raise HTTPException(status_code=404, detail="Sammlung nicht gefunden")
         parsed_collection_id = collection.id
-    try:
-        document = await create_document(
+
+    created_docs: list[Document] = []
+    errors: list[str] = []
+    for upload in uploads:
+        try:
+            data = await read_upload_limited(upload, MAX_UPLOAD_BYTES)
+        except UploadTooLargeError as exc:
+            if len(uploads) == 1:
+                raise HTTPException(status_code=413, detail=str(exc)) from exc
+            errors.append(f"{upload.filename}: {exc}")
+            continue
+        try:
+            document = await create_document(
+                db,
+                project,
+                filename=upload.filename or "unbenannt",
+                data=data,
+                content_type=upload.content_type,
+                collection_id=parsed_collection_id,
+            )
+        except (UnsupportedFormatError, DuplicateDocumentError) as exc:
+            if len(uploads) == 1:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            errors.append(str(exc))
+            continue
+        await audit(
             db,
-            project,
-            filename=datei.filename or "unbenannt",
-            data=data,
-            content_type=datei.content_type,
-            collection_id=parsed_collection_id,
+            "document.upload",
+            actor_user_id=user.id,
+            project_id=project.id,
+            target_type="document",
+            target_id=str(document.id),
+            meta={"filename": document.filename, "size_bytes": document.size_bytes},
         )
-    except (UnsupportedFormatError, DuplicateDocumentError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    await audit(
-        db,
-        "document.upload",
-        actor_user_id=user.id,
-        project_id=project.id,
-        target_type="document",
-        target_id=str(document.id),
-        meta={"filename": document.filename, "size_bytes": document.size_bytes},
-    )
+        created_docs.append(document)
+
+    if not created_docs and errors:
+        raise HTTPException(status_code=422, detail="; ".join(errors[:5]))
+
     await db.commit()
-    await enqueue_ingest(document)
+    for doc in created_docs:
+        await enqueue_ingest(doc)
     return RedirectResponse(f"/projects/{project.id}", status_code=303)
 
 
@@ -108,9 +133,7 @@ async def document_row(
     )
 
 
-@router.get(
-    "/projects/{project_id}/documents/{document_id}/passage", response_class=HTMLResponse
-)
+@router.get("/projects/{project_id}/documents/{document_id}/passage", response_class=HTMLResponse)
 async def document_passage(
     request: Request,
     project: ProjectViewer,
@@ -157,9 +180,7 @@ async def document_passage(
 
 
 @router.get("/projects/{project_id}/documents/{document_id}/download")
-async def document_download(
-    project: ProjectViewer, db: Db, document_id: uuid.UUID
-) -> Response:
+async def document_download(project: ProjectViewer, db: Db, document_id: uuid.UUID) -> Response:
     """Lädt das Originaldokument als Datei herunter."""
     document = await _load_document(db, project, document_id)
     if not document.file_path:
@@ -176,9 +197,7 @@ async def document_download(
 
 
 @router.get("/projects/{project_id}/documents/{document_id}/vorschau")
-async def document_preview(
-    project: ProjectViewer, db: Db, document_id: uuid.UUID
-) -> Response:
+async def document_preview(project: ProjectViewer, db: Db, document_id: uuid.UUID) -> Response:
     """Liefert Bilddokumente inline — für die Vorschau im Quellen-Modal."""
     document = await _load_document(db, project, document_id)
     if not document.file_path or not _is_image(document):

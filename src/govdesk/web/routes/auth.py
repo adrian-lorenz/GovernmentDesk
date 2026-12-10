@@ -13,9 +13,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from govdesk.auth.deps import Db
 from govdesk.auth.oidc import oidc_client, resolve_oidc_user
 from govdesk.auth.service import SESSION_COOKIE, authenticate, create_session, destroy_session
-from govdesk.core.app_settings import get_setting
+from govdesk.core.app_settings import get_runtime_config, get_setting
 from govdesk.core.audit import audit
-from govdesk.core.config import get_settings
 from govdesk.core.ratelimit import limiter
 from govdesk.web.deps import render
 
@@ -45,23 +44,26 @@ async def branding_logo(db: Db) -> Response:
 
 
 @router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request) -> HTMLResponse:
+async def login_page(request: Request, db: Db, abgemeldet: bool = False) -> HTMLResponse:
     if getattr(request.state, "user", None) is not None:
         return RedirectResponse("/", status_code=303)  # type: ignore[return-value]
-    settings = get_settings()
+    cfg = await get_runtime_config(db)
     return render(
         request,
         "auth/login.html",
         {
-            "oidc_enabled": settings.oidc_enabled,
-            "local_login_enabled": settings.local_login_enabled,
+            "oidc_enabled": cfg.oidc_enabled,
+            "local_login_enabled": cfg.local_login_enabled,
+            "logged_out": abgemeldet,
+            "entered_username": "",
         },
     )
 
 
 @router.get("/auth/oidc/login")
-async def oidc_login(request: Request):
-    client = oidc_client()
+async def oidc_login(request: Request, db: Db):
+    cfg = await get_runtime_config(db)
+    client = oidc_client(cfg)
     if client is None:
         raise HTTPException(status_code=404, detail="OIDC ist nicht konfiguriert")
     redirect_uri = str(request.url_for("oidc_callback"))
@@ -70,7 +72,8 @@ async def oidc_login(request: Request):
 
 @router.get("/auth/oidc/callback")
 async def oidc_callback(request: Request, db: Db):
-    client = oidc_client()
+    cfg = await get_runtime_config(db)
+    client = oidc_client(cfg)
     if client is None:
         raise HTTPException(status_code=404, detail="OIDC ist nicht konfiguriert")
     try:
@@ -84,7 +87,7 @@ async def oidc_callback(request: Request, db: Db):
             {
                 "error": "Dieses Konto ist deaktiviert.",
                 "oidc_enabled": True,
-                "local_login_enabled": get_settings().local_login_enabled,
+                "local_login_enabled": cfg.local_login_enabled,
             },
             status_code=403,
         )
@@ -96,7 +99,7 @@ async def oidc_callback(request: Request, db: Db):
             {
                 "error": "OIDC-Anmeldung fehlgeschlagen — bitte erneut versuchen.",
                 "oidc_enabled": True,
-                "local_login_enabled": get_settings().local_login_enabled,
+                "local_login_enabled": cfg.local_login_enabled,
             },
             status_code=400,
         )
@@ -112,8 +115,8 @@ async def oidc_callback(request: Request, db: Db):
         cookie_value,
         httponly=True,
         samesite="lax",
-        secure=get_settings().cookie_secure,
-        max_age=get_settings().session_max_days * 24 * 3600,
+        secure=cfg.cookie_secure,
+        max_age=cfg.session_max_days * 24 * 3600,
     )
     return response
 
@@ -126,7 +129,8 @@ async def login(
     username: Annotated[str, Form()],
     password: Annotated[str, Form()],
 ):
-    if not get_settings().local_login_enabled:
+    cfg = await get_runtime_config(db)
+    if not cfg.local_login_enabled:
         raise HTTPException(status_code=403, detail="Passwort-Anmeldung ist deaktiviert")
     ip = request.client.host if request.client else None
     user = await authenticate(db, username.strip(), password)
@@ -136,7 +140,12 @@ async def login(
         return render(
             request,
             "auth/login.html",
-            {"error": "Anmeldung fehlgeschlagen — Benutzername oder Passwort falsch."},
+            {
+                "error": "Anmeldung fehlgeschlagen — Benutzername oder Passwort falsch.",
+                "oidc_enabled": cfg.oidc_enabled,
+                "local_login_enabled": cfg.local_login_enabled,
+                "entered_username": username.strip(),
+            },
             status_code=401,
         )
     await audit(db, "user.login", actor_user_id=user.id, ip=ip)
@@ -153,8 +162,8 @@ async def login(
         cookie_value,
         httponly=True,
         samesite="lax",
-        secure=get_settings().cookie_secure,
-        max_age=get_settings().session_max_days * 24 * 3600,
+        secure=cfg.cookie_secure,
+        max_age=cfg.session_max_days * 24 * 3600,
     )
     return response
 
@@ -165,6 +174,6 @@ async def logout(request: Request, db: Db) -> RedirectResponse:
     if cookie:
         await destroy_session(db, cookie)
         await db.commit()
-    response = RedirectResponse("/login", status_code=303)
+    response = RedirectResponse("/login?abgemeldet=1", status_code=303)
     response.delete_cookie(SESSION_COOKIE)
     return response

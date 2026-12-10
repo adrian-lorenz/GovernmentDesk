@@ -33,8 +33,10 @@ _PARSERS: dict[str, DocumentParser] = {
 SUPPORTED_EXTENSIONS = sorted(_PARSERS)
 
 
-def parser_for(filename: str) -> DocumentParser:
+def parser_for(filename: str, *, enable_doc_convert: bool | None = None) -> DocumentParser:
     suffix = PurePosixPath(filename.lower()).suffix
+    if suffix == ".doc" and enable_doc_convert is not None:
+        return DocLegacyParser(enabled=enable_doc_convert)
     parser = _PARSERS.get(suffix)
     if parser is None:
         supported = ", ".join(SUPPORTED_EXTENSIONS)

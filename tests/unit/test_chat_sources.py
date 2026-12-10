@@ -138,3 +138,42 @@ def test_retrieval_details_akzeptieren_alte_citations_ohne_chunk_index():
     assert "altbestand.pdf" in rendered
     assert "Historischer Retrieval-Ausschnitt" in rendered
     assert "Chunk" not in rendered
+
+
+def test_chat_profil_auswahl_sitzt_in_der_eingabebox():
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    project = SimpleNamespace(id="proj-1", name="Testprojekt")
+    chat = SimpleNamespace(id="chat-1", title="Testchat", updated_at=datetime.now(UTC))
+    cfg = SimpleNamespace(id="cfg-1", name="Allgemeiner Modellchat", retrieval_enabled=False)
+
+    rendered = templates.env.get_template("chats/chat.html").render(
+        platform_name="GovDesk",
+        platform_logo_hash=None,
+        branding_primary_color="#3154b8",
+        branding_primary_on_color="#ffffff",
+        branding_accent_color="#0f7b6c",
+        branding_ui_scale=100,
+        theme="dark",
+        theme_policy="both",
+        asset_v="1",
+        csrf_token="tok",
+        current_user=None,
+        url_for=lambda name, **kw: f"/static/{kw.get('path', '')}",
+        project=project,
+        chat=chat,
+        messages=[],
+        chats=[chat],
+        chat_configs=[cfg],
+        current_config=cfg,
+        model_chat_enabled=True,
+        can_edit=True,
+        can_manage=True,
+        editor_visible=False,
+    )
+    composer_pos = rendered.index('class="gd-chat-composer"')
+    select_pos = rendered.index('id="gd-chat-profil"')
+    assert select_pos > composer_pos
+    assert "/projects/proj-1/chats/chat-1/profil" in rendered
+    assert "Allgemeiner Modellchat" in rendered

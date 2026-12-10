@@ -10,6 +10,7 @@ from itsdangerous import BadSignature, URLSafeSerializer
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from govdesk.core.app_settings import get_runtime_config
 from govdesk.core.config import get_settings
 from govdesk.core.security import (
     hash_password,
@@ -47,13 +48,13 @@ async def create_session(
     user_agent: str | None = None,
 ) -> tuple[AuthSession, str]:
     """Legt eine Session an und liefert (Session, Cookie-Wert)."""
-    settings = get_settings()
+    cfg = await get_runtime_config(db)
     token = new_token()
     session = AuthSession(
         user_id=user.id,
         token_hash=hash_token(token),
         csrf_token=new_csrf_token(),
-        expires_at=datetime.now(UTC) + timedelta(days=settings.session_max_days),
+        expires_at=datetime.now(UTC) + timedelta(days=cfg.session_max_days),
         last_seen_at=datetime.now(UTC),
         ip=ip,
         user_agent=(user_agent or "")[:400] or None,
@@ -82,13 +83,13 @@ async def resolve_session(db: AsyncSession, cookie_value: str) -> tuple[AuthSess
     session, user = row
 
     now = datetime.now(UTC)
-    settings = get_settings()
+    cfg = await get_runtime_config(db)
     expires_at = session.expires_at.replace(tzinfo=UTC)
     last_seen = (session.last_seen_at or session.created_at).replace(tzinfo=UTC)
     if not user.is_active or now > expires_at:
         await db.delete(session)
         return None
-    if now - last_seen > timedelta(hours=settings.session_idle_hours):
+    if now - last_seen > timedelta(hours=cfg.session_idle_hours):
         await db.delete(session)
         return None
 

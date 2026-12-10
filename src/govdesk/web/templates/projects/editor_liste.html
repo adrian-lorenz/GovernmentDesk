@@ -7,10 +7,8 @@
 {% block project_body %}
 <div class="gd-dok-kopf gd-row">
   <div class="gd-grow">
-    <h2 class="kern-heading-small"><i aria-hidden="true">description</i> Dokumente</h2>
-    <p class="kern-body--small">Gemeinsam bearbeitete Dokumente — für alle Projekt-Mitglieder
-       sichtbar, außer als <em>privat</em> markierte. Ziehen Sie Einträge auf Ordner
-       oder die Pfadleiste, um sie zu verschieben; Rechtsklick für weitere Aktionen.</p>
+    <h2 class="kern-heading-medium">Dokumentbibliothek</h2>
+    <p class="kern-body">Öffnen Sie ein Dokument zum Lesen oder Bearbeiten. Private Dokumente sind als solche gekennzeichnet.</p>
   </div>
   {% if can_edit %}
   <div class="gd-actions">
@@ -26,7 +24,7 @@
 
 {# Pfadleiste — jede Ebene ist zugleich Drop-Ziel beim Verschieben. #}
 <nav class="gd-crumbs" aria-label="Ordnerpfad">
-  <a href="/projects/{{ project.id }}/editor" data-drop-ordner=""
+  <a href="/projects/{{ project.id }}/editor" data-drop-ordner="" data-drop-name="Bibliothek"
      {% if not folder %}aria-current="page"{% endif %}>
     <i aria-hidden="true">home_storage</i> Bibliothek
   </a>
@@ -35,7 +33,7 @@
   {% if loop.last %}
   <span aria-current="page"><i aria-hidden="true">folder_open</i> {{ crumb.name }}</span>
   {% else %}
-  <a href="/projects/{{ project.id }}/editor?ordner={{ crumb.id }}" data-drop-ordner="{{ crumb.id }}">
+  <a href="/projects/{{ project.id }}/editor?ordner={{ crumb.id }}" data-drop-ordner="{{ crumb.id }}" data-drop-name="{{ crumb.name }}">
     <i aria-hidden="true">folder</i> {{ crumb.name }}
   </a>
   {% endif %}
@@ -43,32 +41,57 @@
 </nav>
 
 {% if folders or docs %}
-<div class="gd-tiles" id="gd-explorer"
-     data-pid="{{ project.id }}" data-ordner="{{ folder.id if folder else '' }}"
-     data-can-edit="{{ '1' if can_edit else '0' }}">
+<div class="gd-dok-filter">
+  <div class="kern-form-input">
+    <label class="kern-label" for="gd-dok-suche">In diesem Ordner suchen</label>
+    <input class="kern-form-input__input" type="search" id="gd-dok-suche" autocomplete="off">
+  </div>
+  <span id="gd-dok-treffer" class="kern-body--small" role="status"></span>
+</div>
+
+{% macro actions(name) %}
+{% if can_edit %}
+<button type="button" class="gd-editor-action gd-doc-actions" data-doc-actions
+        aria-label="Aktionen für {{ name }}" aria-haspopup="dialog">
+  <i aria-hidden="true">more_horiz</i> Aktionen
+</button>
+{% endif %}
+{% endmacro %}
+<ul class="gd-tiles" id="gd-explorer" role="list"
+    data-pid="{{ project.id }}" data-ordner="{{ folder.id if folder else '' }}"
+    data-can-edit="{{ '1' if can_edit else '0' }}">
   {% for f in folders %}
-  <a class="gd-tile gd-tile--ordner" href="/projects/{{ project.id }}/editor?ordner={{ f.id }}"
-     data-typ="ordner" data-id="{{ f.id }}" data-name="{{ f.name }}"
-     data-drop-ordner="{{ f.id }}" {% if can_edit %}draggable="true"{% endif %}>
-    <i aria-hidden="true">folder</i>
-    <span class="gd-tile-name">{{ f.name }}</span>
-    <span class="gd-tile-meta">Ordner</span>
-  </a>
+  <li class="gd-tile-row">
+    <a class="gd-tile gd-tile--ordner" href="/projects/{{ project.id }}/editor?ordner={{ f.id }}"
+       data-typ="ordner" data-id="{{ f.id }}" data-name="{{ f.name }}"
+       data-drop-ordner="{{ f.id }}" {% if can_edit %}draggable="true"{% endif %}>
+      <span class="gd-feature-icon"><i aria-hidden="true">folder</i></span>
+      <span class="gd-tile-description">
+        <span class="gd-tile-name">{{ f.name }}</span>
+        <span class="gd-tile-meta">Ordner</span>
+      </span>
+    </a>
+    {{ actions(f.name) }}
+  </li>
   {% endfor %}
   {% for d in docs %}
-  <a class="gd-tile gd-tile--doc" href="/projects/{{ project.id }}/editor/{{ d.id }}"
-     data-typ="doc" data-id="{{ d.id }}" data-name="{{ d.title }}"
-     {% if can_edit %}draggable="true"{% endif %}>
-    <i aria-hidden="true">{{ "lock" if d.is_private else "description" }}</i>
-    <span class="gd-tile-name">{{ d.title }}</span>
-    <span class="gd-tile-meta">
-      v{{ d.version }} · {{ d.updated_at.strftime("%d.%m.%Y") }}
-      {% if names.get(d.updated_by) %}· {{ names[d.updated_by] }}{% endif %}
-    </span>
-    {% if d.is_private %}<span class="kern-badge kern-badge--warning kern-badge--small"><span class="kern-label">privat</span></span>{% endif %}
-  </a>
+  <li class="gd-tile-row">
+    <a class="gd-tile gd-tile--doc" href="/projects/{{ project.id }}/editor/{{ d.id }}"
+       data-typ="doc" data-id="{{ d.id }}" data-name="{{ d.title }}"
+       {% if can_edit %}draggable="true"{% endif %}>
+      <span class="gd-feature-icon"><i aria-hidden="true">{{ "lock" if d.is_private else "description" }}</i></span>
+      <span class="gd-tile-description">
+        <span class="gd-tile-name">{{ d.title }}</span>
+        <span class="gd-tile-meta">
+          {% if d.is_private %}Privat · {% endif %}Version {{ d.version }} · {{ d.updated_at.strftime("%d.%m.%Y") }}
+          {% if names.get(d.updated_by) %}· {{ names[d.updated_by] }}{% endif %}
+        </span>
+      </span>
+    </a>
+    {{ actions(d.title) }}
+  </li>
   {% endfor %}
-</div>
+</ul>
 {% else %}
 <div class="kern-card kern-card--hug" id="gd-explorer-leer">
   <div class="kern-card__container gd-center" style="align-items: center">
@@ -80,18 +103,42 @@
 {% endif %}
 
 {% if can_edit %}
-{# Kontextmenü (Rechtsklick auf Kachel) — von explorer.js gesteuert. #}
-<div class="gd-ctx-menu" id="gd-ctx-menu" hidden>
-  <button type="button" data-ctx="oeffnen"><i aria-hidden="true">open_in_new</i> Öffnen</button>
-  <button type="button" data-ctx="umbenennen"><i aria-hidden="true">edit</i> Umbenennen</button>
-  <button type="button" data-ctx="hoch" id="ctx-hoch"><i aria-hidden="true">drive_file_move</i> Eine Ebene nach oben</button>
-  <button type="button" class="gd-ctx-gefahr" data-ctx="loeschen"><i aria-hidden="true">delete</i> Löschen</button>
-</div>
+<dialog class="gd-dialog gd-doc-menu" id="gd-ctx-menu" aria-labelledby="gd-ctx-title" aria-describedby="gd-ctx-name">
+  <h2 class="kern-heading-small" id="gd-ctx-title">Aktionen</h2>
+  <p id="gd-ctx-name" class="kern-body--small"></p>
+  <div class="gd-doc-menu-actions">
+    <button type="button" data-ctx="oeffnen"><i aria-hidden="true">open_in_new</i> Öffnen</button>
+    <button type="button" data-ctx="umbenennen"><i aria-hidden="true">edit</i> Umbenennen</button>
+    <button type="button" data-ctx="verschieben"><i aria-hidden="true">drive_file_move</i> Verschieben</button>
+    <button type="button" data-ctx="loeschen"><i aria-hidden="true">delete</i> Löschen</button>
+  </div>
+  <div class="gd-dialog-actions">
+    <button type="button" class="kern-btn kern-btn--secondary" data-dlg-schliessen>
+      <span class="kern-label">Schließen</span>
+    </button>
+  </div>
+</dialog>
+
+<dialog class="gd-dialog" id="dlg-verschieben" aria-labelledby="dlg-verschieben-titel">
+  <form class="gd-stack" id="form-verschieben" hx-boost="false">
+    <h2 class="kern-heading-small" id="dlg-verschieben-titel">Eintrag verschieben</h2>
+    <div class="kern-form-input">
+      <label class="kern-label" for="dlg-verschieben-ziel">Zielordner</label>
+      <select class="gd-ribbon-select" id="dlg-verschieben-ziel"></select>
+    </div>
+    <div class="gd-dialog-actions">
+      <button type="button" class="kern-btn kern-btn--secondary" data-dlg-schliessen>
+        <span class="kern-label">Abbrechen</span>
+      </button>
+      <button type="submit" class="kern-btn kern-btn--primary"><span class="kern-label">Verschieben</span></button>
+    </div>
+  </form>
+</dialog>
 
 {# Dialog: Neues Dokument #}
-<dialog class="gd-dialog" id="dlg-neues-dokument">
+<dialog class="gd-dialog" id="dlg-neues-dokument" aria-labelledby="dlg-neues-dokument-titel">
   <form method="post" action="/projects/{{ project.id }}/editor" class="gd-stack">
-    <h2 class="kern-heading-small">Neues Dokument</h2>
+    <h2 class="kern-heading-small" id="dlg-neues-dokument-titel">Neues Dokument</h2>
     <input type="hidden" name="folder_id" value="{{ folder.id if folder else '' }}">
     <div class="kern-form-input">
       <label class="kern-label" for="dlg-dok-titel">Titel</label>
@@ -115,9 +162,9 @@
 </dialog>
 
 {# Dialog: Neuer Ordner #}
-<dialog class="gd-dialog" id="dlg-neuer-ordner">
+<dialog class="gd-dialog" id="dlg-neuer-ordner" aria-labelledby="dlg-neuer-ordner-titel">
   <form method="post" action="/projects/{{ project.id }}/editor/ordner" class="gd-stack">
-    <h2 class="kern-heading-small">Neuer Ordner</h2>
+    <h2 class="kern-heading-small" id="dlg-neuer-ordner-titel">Neuer Ordner</h2>
     <input type="hidden" name="parent_id" value="{{ folder.id if folder else '' }}">
     <div class="kern-form-input">
       <label class="kern-label" for="dlg-ordner-name">Name</label>
@@ -136,9 +183,9 @@
 </dialog>
 
 {# Dialog: Umbenennen — Ziel-URL setzt explorer.js je nach Kachel. #}
-<dialog class="gd-dialog" id="dlg-umbenennen">
-  <form class="gd-stack" id="form-umbenennen">
-    <h2 class="kern-heading-small">Umbenennen</h2>
+<dialog class="gd-dialog" id="dlg-umbenennen" aria-labelledby="dlg-umbenennen-titel">
+  <form class="gd-stack" id="form-umbenennen" hx-boost="false">
+    <h2 class="kern-heading-small" id="dlg-umbenennen-titel">Umbenennen</h2>
     <div class="kern-form-input">
       <label class="kern-label" for="dlg-umbenennen-name">Neuer Name</label>
       <input class="kern-form-input__input" type="text" id="dlg-umbenennen-name"

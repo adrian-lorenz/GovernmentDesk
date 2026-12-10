@@ -68,7 +68,7 @@ async def retrieve(
     embedder = embedding_provider_from_config(cfg)
     vectors = await embedder.embed([query], model=project.embedding_model)
 
-    store = VectorStore()
+    store = VectorStore(cfg.qdrant_url)
     try:
         limit = CANDIDATES_WITH_RERANK if use_rerank else max(top_n * 2, 8)
         hits = await store.search(

@@ -1,0 +1,60 @@
+{# SPDX-FileCopyrightText: 2026 GovDesk-Mitwirkende #}
+{# SPDX-License-Identifier: EUPL-1.2 #}
+<div class="gd-stack">
+  <div class="gd-provider-meta">
+    <div class="gd-row">
+      <span class="kern-badge kern-badge--info kern-badge--small"><span class="kern-label">{{ spec.region_badge }}</span></span>
+      <span class="kern-badge kern-badge--small"><span class="kern-label">{{ spec.models_endpoint_hint }}</span></span>
+      {% if pcfg.has_api_key %}
+      <span class="kern-badge kern-badge--success kern-badge--small"><span class="kern-label"><i aria-hidden="true">key</i> Schlüssel gespeichert</span></span>
+      {% endif %}
+      {% if spec.website_url %}
+      <a class="kern-body--small" href="{{ spec.website_url }}" target="_blank" rel="noopener noreferrer">
+        {{ spec.website_url }}
+      </a>
+      {% endif %}
+    </div>
+    <p class="kern-body--small kern-body--muted">{{ spec.description }}</p>
+  </div>
+
+  <div class="kern-form-input">
+    <label class="kern-label" for="ki-llm-url">Endpunkt-URL</label>
+    <input class="kern-form-input__input" type="url" id="ki-llm-url" name="llm_base_url"
+           value="{{ pcfg.base_url or spec.default_base_url }}"
+           placeholder="{{ spec.base_url_placeholder }}"
+           required>
+    {% if spec.base_url_hint %}
+    <p class="kern-hint">{{ spec.base_url_hint }}</p>
+    {% endif %}
+  </div>
+
+  <div class="kern-form-input">
+    <label class="kern-label" for="ki-llm-key">{{ spec.api_key_label }}</label>
+    <input class="kern-form-input__input" type="password" id="ki-llm-key" name="llm_api_key"
+           value=""
+           autocomplete="new-password"
+           placeholder="{% if pcfg.has_api_key %}Gespeichert — leer lassen zum Beibehalten{% elif spec.api_key_required %}API-Schlüssel eintragen{% else %}Optional{% endif %}">
+    {% if pcfg.has_api_key %}
+    <div class="kern-form-check gd-mt">
+      <input class="kern-form-check__checkbox" type="checkbox"
+             id="ki-llm-key-clear" name="llm_api_key_clear" value="true">
+      <label class="kern-label" for="ki-llm-key-clear">Gespeicherten API-Schlüssel entfernen</label>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="gd-row">
+    <button type="button" class="kern-btn kern-btn--secondary"
+            hx-post="{{ models_post_url | default('/admin/settings/ki/models') }}"
+            hx-include="#llm-provider-panel, #ki-provider"
+            hx-target="#llm-model-retrieval"
+            hx-swap="innerHTML"
+            hx-disabled-elt="this">
+      <i aria-hidden="true">sync</i><span class="kern-label">Verbindung testen &amp; Modelle abrufen</span>
+    </button>
+  </div>
+
+  <div id="llm-model-retrieval" aria-live="polite">
+    {% include "admin/settings/_llm_model_select.html" %}
+  </div>
+</div>

@@ -2,36 +2,116 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# Entwicklung: nur die Dienste, App/Worker laufen lokal via `uv run govdesk …`
-# Ollama läuft extern und wird per IP verbunden (GOVDESK_OLLAMA_BASE_URL in .env).
-# Nutzung: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres qdrant reranker
+# Eigenständige lokale Test- & Entwicklungsumgebung mit eigener isolierter Dev-DB.
+# Keine .env-Datei erforderlich — alle Laufzeit-, KI-, Sicherheits- und OIDC-Werte
+# werden im Einrichtungs-Wizard (http://localhost:8000) verschlüsselt in der DB gepflegt.
+#
+# Variante A — Kompletter Stack in Docker (App + Worker + eigene Dev-DB):
+#   docker compose -f docker-compose.dev.yml up --build
+#
+# Variante B — Nur Dienste in Docker, App/Worker lokal via `uv run govdesk …`:
+#   docker compose -f docker-compose.dev.yml up -d postgres qdrant reranker
+#   DB-URL lokal: postgresql+psycopg://govdesk:govdesk@localhost:5434/govdesk_dev
+#
+# Dev-DB & Volumes komplett zurücksetzen (Wizard neu testen):
+#   docker compose -f docker-compose.dev.yml down -v
+
+name: govdesk-dev
 
 services:
   postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-govdesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-govdesk}
+      POSTGRES_DB: ${POSTGRES_DB:-govdesk_dev}
+    volumes:
+      - pgdata_dev:/var/lib/postgresql/data
     ports:
       # 5434, damit natives Postgres (5432) und andere Projekte (5433) nicht kollidieren
       - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-govdesk} -d ${POSTGRES_DB:-govdesk_dev}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   qdrant:
+    image: qdrant/qdrant:v1.18.0
+    volumes:
+      - qdrant_data_dev:/qdrant/storage
     ports:
       - "6333:6333"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
 
   reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
     # TEI liefert kein arm64-CPU-Image — auf Apple Silicon via Rosetta emulieren
     platform: linux/amd64
-    # Rosetta-Overhead + fp32-Gewichte sprengen beim Warmup sonst die Docker-VM (OOM/Exit 137).
-    # Warmup-Batch klein halten, damit die Speicher-Spitze passt.
-    # --auto-truncate nötig, weil max-batch-tokens < model max_input_length (8192);
-    # RAG-Chunks sind klein, längere Eingaben werden auf die Batch-Grenze gekürzt.
     command:
       - "--model-id"
       - "BAAI/bge-reranker-v2-m3"
       - "--max-batch-tokens"
       - "4096"
-      # ≥ CANDIDATES_WITH_RERANK (24) im Retrieval — sonst 413 pro /rerank-Request.
-      # Kostet keinen extra Warmup-Speicher (der hängt an --max-batch-tokens).
       - "--max-client-batch-size"
       - "32"
       - "--auto-truncate"
+    volumes:
+      - reranker_cache:/data
+    environment:
+      HF_HUB_CACHE: /data
     ports:
       - "8081:80"
+
+  app:
+    build: .
+    command: sh -c "govdesk migrate && govdesk serve"
+    # Nur Bootstrap-Werte (Master-Schlüssel + eigene Dev-DB).
+    # Alle weiteren Einstellungen (LLM-Schnittstellen, Qdrant, Reranker, OIDC, Cookies)
+    # werden im Einrichtungs-Wizard verschlüsselt in PostgreSQL gespeichert.
+    environment: &govdesk_dev_env
+      GOVDESK_SECRET_KEY: ${GOVDESK_SECRET_KEY:-dev-lokaler-master-schluessel-nur-zum-testen}
+      GOVDESK_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-govdesk}:${POSTGRES_PASSWORD:-govdesk}@postgres:5432/${POSTGRES_DB:-govdesk_dev}
+      GOVDESK_QDRANT_URL: http://qdrant:6333
+      GOVDESK_RERANKER_URL: http://reranker:80
+      GOVDESK_OLLAMA_BASE_URL: ${GOVDESK_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      GOVDESK_COOKIE_SECURE: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - govdesk_data_dev:/data
+    ports:
+      - "${GOVDESK_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  worker:
+    build: .
+    command: govdesk worker
+    environment: *govdesk_dev_env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - govdesk_data_dev:/data
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  pgdata_dev:
+  qdrant_data_dev:
+  reranker_cache:
+  govdesk_data_dev:

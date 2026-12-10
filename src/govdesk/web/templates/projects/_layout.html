@@ -7,16 +7,12 @@
 {% extends "base.html" %}
 {% block title %}{{ page_title or project.name }} — {{ platform_name }}{% endblock %}
 
-{% block nav %}
-<a class="kern-btn kern-btn--secondary kern-btn--x-small" href="/projects/{{ project.id }}">
-  <i aria-hidden="true">chat</i><span class="kern-label">Zum Chat</span>
-</a>
-{% endblock %}
-
 {% block content %}
+{% block project_heading %}
 <div class="gd-page-head">
   <h1 class="kern-heading-large gd-grow"><i aria-hidden="true">folder</i> {{ project.name }}</h1>
 </div>
+{% endblock %}
 
 {% set items = [
   ("chat",         "",             "chat",          "Chat",          true),
@@ -33,18 +29,19 @@
    die Nutzerwahl in localStorage hat Vorrang (theme.js). #}
 <div class="gd-sidenav" id="gd-projekt-sidenav"
      {% if sidenav_mini_default %}data-gd-mini-default="1"{% endif %}>
-  <aside class="gd-sidenav-menu">
+  <nav class="gd-sidenav-menu" id="gd-project-navigation" aria-label="Projektbereiche">
     {% for key, sub, icon, label, show in items if show %}
-    <a href="/projects/{{ project.id }}{{ sub }}" class="{{ 'aktiv' if active == key }}" title="{{ label }}">
-      <i>{{ icon }}</i> <span class="gd-sidenav-label">{{ label }}</span>
+    <a href="/projects/{{ project.id }}{{ sub }}" aria-label="{{ label }}" title="{{ label }}"{% if active == key %} aria-current="page"{% endif %}>
+      <i aria-hidden="true">{{ icon }}</i> <span class="gd-sidenav-label">{{ label }}</span>
     </a>
     {% endfor %}
     <button type="button" class="gd-sidenav-toggle" data-gd-sidenav-toggle
-            title="Seitenleiste ein-/ausklappen">
-      <i data-gd-sidenav-icon>chevron_left</i>
+            aria-expanded="true" aria-controls="gd-project-navigation"
+            aria-label="Projektmenü einklappen" title="Projektmenü einklappen">
+      <i aria-hidden="true" data-gd-sidenav-icon>chevron_left</i>
       <span class="gd-sidenav-label">Einklappen</span>
     </button>
-  </aside>
+  </nav>
 
   <div class="gd-sidenav-body">
     {% block project_body %}{% endblock %}

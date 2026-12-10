@@ -3,45 +3,91 @@
 {% extends "base.html" %}
 {% block title %}{{ chat.title or "Chat" }} — {{ platform_name }}{% endblock %}
 
-{% block nav %}
-<a class="kern-btn kern-btn--secondary kern-btn--x-small" href="/projects">
-  <i aria-hidden="true">arrow_back</i><span class="kern-label">Projekte</span>
-</a>
-{% if editor_visible %}
-<a class="kern-btn kern-btn--secondary kern-btn--x-small" href="/projects/{{ project.id }}/editor">
-  <i aria-hidden="true">description</i><span class="kern-label">Dokumente</span>
-</a>
-{% endif %}
-{% if can_edit %}
-<form method="post" action="/projects/{{ project.id }}/chats/{{ chat.id }}/als-dokument"
-      class="gd-header-form">
-  <button class="kern-btn kern-btn--secondary kern-btn--x-small"
-          title="Chat per KI zusammenfassen und als Dokument speichern">
-    <i aria-hidden="true">summarize</i><span class="kern-label">Als Dokument</span>
-  </button>
-</form>
-<a class="kern-btn kern-btn--secondary kern-btn--x-small gd-zurueck" href="/projects/{{ project.id }}/dokumente">
-  <i aria-hidden="true">settings</i><span class="kern-label"><span class="gd-projektname">{{ project.name }}</span> verwalten</span>
-</a>
-{% endif %}
-{% endblock %}
-
 {# Chat-Seite: unten weniger Abstand, damit die Eingabe bündig sitzt. #}
 {% block main_class %}gd-main gd-main--chat{% endblock %}
 
 {% block content %}
 <style>
   .gd-main--chat { padding-block-end: 1.5rem; }
-  .gd-chat { display: grid; grid-template-columns: 20rem minmax(0, 1fr) 20rem;
-             gap: 1.5rem; align-items: start; }
+  .gd-chat { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.8fr) minmax(13rem, 1fr);
+             gap: 1rem; align-items: start; }
   .gd-chat-main { min-width: 0; }
-  /* Zurück-Button: Projektname einzeilig, bei Überlänge mit Ellipsis statt Umbruch */
-  .gd-zurueck .gd-projektname { display: inline-block; white-space: nowrap; overflow: hidden;
-                                text-overflow: ellipsis; max-width: 16rem; vertical-align: bottom; }
-  .chat-verlauf { max-width: 52rem; margin: 0 auto; }
+  .chat-verlauf { inline-size: 100%; max-width: 52rem; margin-inline: auto; }
+  .gd-chat-main {
+    min-block-size: 20rem;
+    padding: clamp(.85rem, 2vw, 1.5rem);
+    border: 1px solid var(--gd-line);
+    border-radius: .8rem;
+    background: var(--gd-surface);
+    box-shadow: var(--gd-shadow);
+  }
+  .chat-verlauf:has(.msg-user-wrap) > .gd-chat-empty { display: none; }
+  .gd-chat-empty { max-inline-size: 45ch; margin-block: 1.25rem 2rem; }
+  .msg-user-wrap { display: flex; flex-direction: column; align-items: flex-end; margin: 0.75rem 0; }
   .msg-user { background: var(--kern-color-action-default); color: var(--kern-color-action-on-default);
               border-radius: 0.75rem 0.75rem 0.2rem 0.75rem; padding: 0.75rem 1rem;
-              margin: 0.75rem 0 0.75rem auto; max-width: 85%; width: fit-content; }
+              margin: 0 0 0 auto; max-width: 85%; width: fit-content; }
+  .gd-msg-attachments {
+    display: flex; flex-direction: column; gap: 0.45rem;
+    margin-block-start: 0.4rem; max-width: 85%; inline-size: min(30rem, 100%);
+  }
+  .gd-msg-att {
+    border: 1px solid var(--kern-color-layout-border);
+    border-radius: 0.65rem;
+    background: var(--kern-color-layout-background-hued);
+    padding: 0.55rem 0.75rem;
+    display: flex; flex-direction: column; gap: 0.45rem;
+  }
+  .gd-msg-att__main { display: flex; align-items: center; gap: 0.65rem; min-inline-size: 0; }
+  .gd-msg-att__thumb-link { flex: 0 0 auto; display: block; }
+  .gd-msg-att__thumb {
+    inline-size: 3.5rem; block-size: 3.5rem; object-fit: cover;
+    border-radius: 0.4rem; border: 1px solid var(--kern-color-layout-border);
+  }
+  .gd-msg-att__icon {
+    inline-size: 2.5rem; block-size: 2.5rem; flex: 0 0 auto;
+    display: inline-grid; place-items: center; border-radius: 0.4rem;
+    background: var(--kern-color-layout-background-default);
+    color: var(--kern-color-action-default);
+  }
+  .gd-msg-att__icon > i { vertical-align: 0; }
+  .gd-msg-att__name {
+    display: block; font-weight: 600; font-size: 0.9rem;
+    color: var(--kern-color-layout-text-default); text-decoration: none;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .gd-msg-att__name:hover { text-decoration: underline; }
+  .gd-msg-att__meta { font-size: 0.8rem; color: var(--kern-color-layout-text-muted); }
+  .gd-att-embed-box {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem 0.65rem;
+    padding-block-start: 0.45rem;
+    border-block-start: 1px solid var(--kern-color-layout-border);
+    font-size: 0.82rem;
+  }
+  .gd-att-embed-prompt { color: var(--kern-color-layout-text-muted); flex: 1 1 auto; }
+  .gd-att-embed-btn {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    padding: 0.25rem 0.65rem; border-radius: 999px;
+    border: 1px solid var(--kern-color-action-default);
+    background: var(--kern-color-layout-background-default);
+    color: var(--kern-color-action-default);
+    font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .gd-att-embed-btn:hover {
+    background: var(--kern-color-action-default);
+    color: var(--kern-color-action-on-default);
+  }
+  .gd-att-embed-btn > i { font-size: 1rem; vertical-align: 0; }
+  .gd-att-embedded {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    color: var(--kern-color-feedback-success); font-weight: 500;
+  }
+  .gd-att-embedded > i { font-size: 1rem; vertical-align: 0; }
+  .gd-att-embed-error {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    color: var(--kern-color-feedback-danger);
+  }
+  .gd-att-embed-error > i { font-size: 1rem; vertical-align: 0; }
   .msg-assistant { background: var(--kern-color-layout-background-hued);
                    border-radius: 0.75rem 0.75rem 0.75rem 0.2rem; padding: 0.75rem 1rem;
                    margin: 0.75rem auto 0.75rem 0; max-width: 100%; }
@@ -50,24 +96,89 @@
   .stream-text { display: none; }
   .stream-preview p, .stream-preview li { line-height: 1.55; }
   .stream-preview > :first-child { margin-block-start: 0; }
-  .chat-eingabe { position: sticky; bottom: 0; z-index: 5;
-                  background: var(--kern-color-layout-background-default); padding: .75rem 0 .25rem; }
+  .chat-eingabe { padding-block-start: .75rem; }
   .chat-eingabe form { max-width: 52rem; margin: 0 auto; }
   .gd-chat-composer {
     display: grid;
     gap: .25rem;
     padding: .55rem .6rem .55rem 1rem;
     background: var(--kern-color-layout-background-default, #fff);
-    border: 1px solid var(--kern-color-layout-border-default, #b5b7c3);
+    border: 1px solid var(--kern-color-layout-border);
     border-radius: 1rem;
     box-shadow: 0 .25rem 1rem rgb(19 21 37 / 8%);
     transition: border-color .15s ease, box-shadow .15s ease;
   }
   .gd-chat-composer:focus-within {
-    border-color: var(--kern-color-action-default, #454b6b);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--kern-color-action-default, #454b6b) 18%, transparent),
-                0 .35rem 1.25rem rgb(19 21 37 / 10%);
+    outline: 2px solid var(--gd-focus);
+    outline-offset: 2px;
   }
+  .gd-chat-composer.is-dragover {
+    border-color: var(--kern-color-action-default, #454b6b);
+    border-style: dashed;
+    background: var(--kern-color-layout-background-hued, #f4f5f8);
+  }
+  .gd-composer-attachments {
+    display: flex; flex-direction: column; gap: 0.5rem;
+    padding: 0.35rem 0.25rem 0.55rem 0;
+    border-block-end: 1px solid var(--kern-color-layout-border);
+  }
+  .gd-composer-attachments[hidden] { display: none; }
+  .gd-composer-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+  .gd-composer-chip {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    max-inline-size: 16rem;
+    padding: 0.25rem 0.4rem 0.25rem 0.35rem;
+    border: 1px solid var(--kern-color-layout-border);
+    border-radius: 0.55rem;
+    background: var(--kern-color-layout-background-hued);
+    font-size: 0.82rem;
+  }
+  .gd-composer-chip__thumb {
+    inline-size: 2rem; block-size: 2rem; object-fit: cover;
+    border-radius: 0.3rem; flex: 0 0 auto;
+  }
+  .gd-composer-chip__icon { font-size: 1.2rem; color: var(--kern-color-action-default); vertical-align: 0; }
+  .gd-composer-chip__name {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500;
+  }
+  .gd-composer-chip__remove {
+    border: 0; background: transparent; color: var(--kern-color-layout-text-muted);
+    cursor: pointer; padding: 0.1rem; display: inline-grid; place-items: center;
+    border-radius: 50%;
+  }
+  .gd-composer-chip__remove:hover { color: var(--kern-color-feedback-danger); }
+  .gd-composer-chip__remove > i { font-size: 1rem; vertical-align: 0; }
+  .gd-composer-embed-prompt {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.75rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 0.5rem;
+    background: var(--kern-color-layout-background-hued);
+    font-size: 0.85rem;
+  }
+  .gd-composer-embed-prompt label {
+    display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; font-weight: 500;
+  }
+  .gd-composer-embed-prompt input[type="checkbox"] {
+    inline-size: 1.05rem; block-size: 1.05rem; accent-color: var(--kern-color-action-default);
+  }
+  .gd-chat-composer__left {
+    display: inline-flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; min-inline-size: 0;
+  }
+  .gd-chat-composer__attach {
+    display: inline-grid; place-items: center; flex: 0 0 auto;
+    inline-size: 2.25rem; block-size: 2.25rem; padding: 0;
+    border: 1px solid var(--kern-color-layout-border, #b5b7c3);
+    border-radius: 50%;
+    background: var(--kern-color-layout-background-hued, #f4f5f8);
+    color: var(--kern-color-layout-text-default, #131525);
+    cursor: pointer;
+    transition: border-color .15s ease, color .15s ease;
+  }
+  .gd-chat-composer__attach:hover {
+    border-color: var(--kern-color-action-default, #454b6b);
+    color: var(--kern-color-action-default, #454b6b);
+  }
+  .gd-chat-composer__attach > i { font-size: 1.2rem; vertical-align: 0; }
   .gd-chat-composer__input {
     inline-size: 100%;
     min-block-size: 3rem;
@@ -84,6 +195,10 @@
     font: inherit;
     line-height: 1.5;
   }
+  .gd-chat-composer__input:focus-visible {
+    outline: 2px solid var(--gd-focus) !important;
+    outline-offset: 2px;
+  }
   .gd-chat-composer__input::placeholder {
     color: var(--kern-color-layout-text-muted, #696b75);
     opacity: 1;
@@ -91,10 +206,58 @@
   .gd-chat-composer__footer {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    gap: .75rem;
+    justify-content: space-between;
+    gap: .65rem;
+    flex-wrap: wrap;
+    padding-block-start: .25rem;
   }
-  .gd-chat-composer__hint { margin-inline-end: auto; padding-inline-start: .1rem; }
+  .gd-chat-composer__profile {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    max-inline-size: min(26rem, 100%);
+    padding: .25rem .65rem .25rem .55rem;
+    border: 1px solid var(--kern-color-layout-border, #b5b7c3);
+    border-radius: 999px;
+    background: var(--kern-color-layout-background-hued, #f4f5f8);
+    color: var(--kern-color-layout-text-default, #131525);
+    transition: border-color .15s ease, background .15s ease;
+  }
+  .gd-chat-composer__profile:focus-within, .gd-chat-suche:focus-within {
+    outline: 2px solid var(--gd-focus);
+    outline-offset: 2px;
+  }
+  .gd-chat-composer__profile > i {
+    font-size: 1.05rem;
+    vertical-align: 0;
+    color: var(--gd-ink);
+    flex: 0 0 auto;
+  }
+  .gd-chat-composer__select {
+    appearance: auto;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: .875rem;
+    font-weight: 500;
+    cursor: pointer;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding-inline-end: .2rem;
+  }
+  .gd-chat-composer__select option {
+    background: var(--kern-color-layout-background-default, #fff);
+    color: var(--kern-color-layout-text-default, #131525);
+  }
+  .gd-chat-composer__right {
+    display: inline-flex;
+    align-items: center;
+    gap: .75rem;
+    margin-inline-start: auto;
+  }
+  .gd-chat-composer__hint { white-space: normal; }
   .gd-chat-composer__send {
     display: inline-grid;
     place-items: center;
@@ -119,86 +282,121 @@
     outline-offset: 2px;
   }
   .gd-chat-composer__send i { font-size: 1.25rem; }
+  .gd-chat-composer__stop {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    padding: 0;
+    border: 2px solid var(--kern-color-feedback-danger, #b42318);
+    border-radius: 50%;
+    background: var(--kern-color-layout-background-default, #fff);
+    color: var(--kern-color-feedback-danger, #b42318);
+    cursor: pointer;
+    transition: transform .12s ease, background .12s ease, color .12s ease;
+  }
+  .gd-chat-composer__stop[hidden],
+  .gd-chat-composer__send[hidden] { display: none; }
+  .gd-chat-composer__stop:hover {
+    background: var(--kern-color-feedback-danger, #b42318);
+    color: #fff;
+    transform: translateY(-1px);
+  }
+  .gd-chat-composer__stop:focus-visible {
+    outline: 3px solid var(--kern-color-feedback-danger, #b42318);
+    outline-offset: 2px;
+  }
+  .gd-chat-composer__stop i { font-size: 1.25rem; }
 
-  /* Alle drei Spalten oben bündig. (sticky versetzte das kurze rechte Aside
-     um top:5rem nach unten — daher bewusst statisch.) */
-  .gd-chat-nav, .gd-chat-aside { align-self: start; }
-  .gd-chat-nav > .kern-card,
-  .gd-chat-aside > .kern-card {
-    overflow: hidden;
-    background: var(--kern-color-layout-background-hued);
-    border-color: var(--kern-color-layout-border);
-    box-shadow: 0 .35rem 1.25rem rgb(19 21 37 / 8%);
-  }
-  .gd-chat-nav > .kern-card {
-    border-inline-start: .3rem solid var(--kern-color-action-default);
-  }
-  .gd-chat-aside > .kern-card {
-    border-inline-end: .3rem solid var(--kern-color-action-default);
-  }
-  .gd-chat-liste { list-style: none; margin: 0.75rem 0 0; padding: 0; }
-  .gd-chat-active-profile {
-    margin-block-start: .75rem;
-    padding: .7rem .75rem;
-    border-inline-start: .2rem solid var(--kern-color-action-default);
-    border-radius: .35rem;
+  .gd-chat-suche {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    margin-block-start: .65rem;
+    padding: .3rem .55rem;
+    border: 1px solid var(--kern-color-layout-border);
+    border-radius: .5rem;
     background: var(--kern-color-layout-background-default);
   }
-  .gd-chat-active-profile .kern-badge { flex: 0 0 auto; }
-  .gd-chat-neu {
-    display: grid;
-    gap: .55rem;
-    margin-block-start: .75rem;
-    padding-block-start: .75rem;
-    border-block-start: 1px solid var(--kern-color-layout-border);
+  .gd-chat-suche:focus-within {
+    border-color: var(--kern-color-action-default);
   }
-  .gd-chat-neu .kern-form-input__select-wrapper,
-  .gd-chat-neu .kern-form-input__select { inline-size: 100%; min-inline-size: 0; }
+  .gd-chat-suche > i {
+    font-size: 1rem;
+    color: var(--kern-color-layout-text-muted);
+    vertical-align: 0;
+  }
+  .gd-chat-suche__input {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--kern-color-layout-text-default);
+    font: inherit;
+    font-size: .85rem;
+  }
+  .gd-chat-aktionen {
+    display: inline-flex;
+    align-items: center;
+    gap: .1rem;
+    flex: 0 0 auto;
+  }
+  .gd-chat-liste > li[hidden] { display: none; }
+
+  .gd-chat-nav summary {
+    cursor: pointer;
+    min-block-size: 2.75rem;
+    padding: .65rem .85rem;
+    color: var(--gd-ink);
+    font-weight: 600;
+  }
+  .gd-chat-nav nav > .kern-card,
+  .gd-chat-aside > .kern-card { min-inline-size: 0; }
+  .gd-chat-liste { list-style: none; margin: 0.75rem 0 0; padding: 0; }
+  .gd-chat-neu {
+    margin-block-start: .75rem;
+  }
   .gd-chat-neu .kern-btn { inline-size: 100%; justify-content: center; }
   .gd-chat-liste > li { display: flex; align-items: center; gap: 0.25rem;
                         border-radius: 0.5rem; padding: 0.25rem 0.5rem; }
   .gd-chat-liste > li.aktiv {
     background: var(--kern-color-layout-background-default);
-    box-shadow: inset .2rem 0 0 var(--kern-color-action-default);
+    box-shadow: inset .2rem 0 0 var(--gd-ink);
     font-weight: 600;
   }
-  /* Titel + Zeitstempel vertikal, jeweils einzeilig mit Ellipsis. */
+  .gd-chat-liste > li > a:hover { text-decoration: underline; }
   .gd-chat-liste > li > a { flex: 1; min-inline-size: 0; display: block;
                             color: inherit; text-decoration: none; }
-  .gd-chat-liste .chat-titel { display: block; white-space: nowrap;
-                               overflow: hidden; text-overflow: ellipsis; }
-  .gd-chat-liste .chat-zeit { display: block; white-space: nowrap; }
+  .gd-chat-liste .chat-titel, .gd-chat-liste .chat-zeit { display: block; overflow-wrap: anywhere; }
 
   /* Rechte Sidebar: Quellen */
   .gd-chat-aside .quelle { border-block-start: 1px solid var(--kern-color-layout-border); padding: 0.6rem 0; }
   .gd-chat-aside .quelle:first-of-type { border-block-start: 0; }
 
-  /* Der Chat wird nie höher als der sichtbare Bereich: nur der Verlauf (und
-     die Seitenspalten) scrollen intern, die Eingabeleiste bleibt unten sichtbar.
-     (Kopf 3.5rem + Innenabstände = 6.5rem; padding-bottom via gd-main--chat.) */
-  @media (min-width: 45rem) {
-    .gd-chat { block-size: calc(100dvh - 6.5rem); align-items: stretch; }
-    .gd-chat-main { display: flex; flex-direction: column; min-block-size: 0; }
-    .chat-verlauf { flex: 1 1 auto; overflow-y: auto; min-block-size: 0; }
-    .chat-eingabe { position: static; }
-    .gd-chat-nav, .gd-chat-aside {
-      align-self: stretch; overflow-y: auto; min-block-size: 0; max-block-size: 100%;
-    }
+  @media (width > 51rem) {
+    .gd-chat-nav summary { display: none; }
+    .gd-chat-main { display: flex; flex-direction: column; block-size: max(25rem, calc(100dvh - 15rem)); }
+    .chat-verlauf { flex: 1 1 auto; overflow: auto; min-block-size: 0; padding: .3rem; }
+    .gd-chat-nav, .gd-chat-aside { overflow: auto; max-block-size: max(25rem, calc(100dvh - 15rem)); padding: .25rem; }
   }
-
-  @media (max-width: 75rem) {
-    .gd-chat { grid-template-columns: 14rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-    .gd-chat-aside { grid-column: 1 / -1; position: static; max-block-size: 12rem; }
+  @media (max-width: 77rem) {
+    .gd-chat { grid-template-columns: 15rem minmax(0, 1fr); }
+    .gd-chat-aside { grid-column: 2; }
   }
-  @media (max-width: 45rem) {
-    .gd-chat { grid-template-columns: 1fr; grid-template-rows: none; }
-    .gd-chat-nav { position: static; }
-    .gd-chat-aside { max-block-size: none; }
-    .gd-chat-nav > .kern-card,
-    .gd-chat-aside > .kern-card {
-      border-inline: 1px solid var(--kern-color-layout-border);
-      border-block-start: .3rem solid var(--kern-color-action-default);
+  @media (max-width: 51rem) {
+    .gd-chat { grid-template-columns: minmax(0, 1fr); }
+    .gd-chat-aside { grid-column: auto; }
+    .gd-chat-nav {
+      border: 1px solid var(--gd-line);
+      border-radius: .65rem;
+      background: var(--gd-surface);
     }
+    .gd-chat-nav .kern-card { border: 0; box-shadow: none; }
+    .gd-chat-liste { max-block-size: 14rem; overflow: auto; padding: .3rem; }
+    .gd-chat-actions .kern-btn { min-block-size: 2.75rem; padding-inline: .5rem; }
+    .gd-chat-actions .kern-label { font-size: .9rem; }
     .gd-chat-composer__hint { display: none; }
   }
 
@@ -230,70 +428,96 @@
 {% set model_chat_used = answers[-1].model_chat_used if answers else false %}
 {% set model_chat_active = current_config and not current_config.retrieval_enabled %}
 
-<div class="gd-chat">
-  <aside class="gd-chat-nav">
-    <div class="kern-card kern-card--hug">
-      <div class="kern-card__container">
-        <div class="gd-row">
-          <h2 class="kern-heading-small gd-grow"><i aria-hidden="true">chat</i> Meine Chats</h2>
-        </div>
-        <div class="gd-chat-active-profile">
-          <span class="kern-body--small kern-body--muted">Aktiver Chat</span>
-          <div class="gd-row">
-            <strong class="gd-grow">
-              {{ current_config.name if current_config else "Projektstandard" }}
-            </strong>
-            {% if current_config and not current_config.retrieval_enabled %}
-              <span class="kern-badge kern-badge--info kern-badge--small">
-                <span class="kern-label">Modellchat</span>
-              </span>
-            {% else %}
-              <span class="kern-badge kern-badge--small">
-                <span class="kern-label">RAG</span>
-              </span>
-            {% endif %}
-          </div>
-        </div>
-        <form method="post" action="/projects/{{ project.id }}/chats" class="gd-chat-neu">
-          <label class="kern-label" for="gd-chat-profil">Profil für neuen Chat</label>
-          <div class="kern-form-input__select-wrapper">
-            <select class="kern-form-input__select" id="gd-chat-profil" name="chat_config_id">
-              <option value="" {% if not current_config %}selected{% endif %}>Projektstandard · RAG</option>
-              {% for config in chat_configs %}
-              <option value="{{ config.id }}" {% if current_config and current_config.id == config.id %}selected{% endif %}>
-                {{ config.name }} · {{ "Modellchat" if not config.retrieval_enabled else "RAG" }}
-              </option>
-              {% endfor %}
-            </select>
-          </div>
-          <button class="kern-btn kern-btn--secondary kern-btn--small">
-            <i aria-hidden="true">add</i>
-            <span class="kern-label">Neuen Chat starten</span>
-          </button>
-        </form>
-        <ul class="gd-chat-liste">
-          {% for c in chats %}
-          <li class="{{ 'aktiv' if c.id == chat.id }}">
-            <a href="/projects/{{ project.id }}/chats/{{ c.id }}">
-              <span class="chat-titel">{{ c.title or "Neuer Chat" }}</span>
-              <span class="chat-zeit kern-body--small kern-body--muted">{{ c.updated_at.strftime("%d.%m. %H:%M") }}</span>
-            </a>
-            <form method="post" action="/projects/{{ project.id }}/chats/{{ c.id }}/delete"
-                  class="gd-header-form" hx-confirm="Diesen Chat mitsamt Verlauf endgültig löschen?">
-              <button class="gd-icon-btn" title="Löschen"><i>delete</i></button>
-            </form>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-    </div>
-  </aside>
+<div class="gd-page-head">
+  <div class="gd-grow">
+    <p class="gd-project-group">{{ project.name }}</p>
+    <h1 class="kern-heading-large" id="gd-chat-title">{{ chat.title or "Neuer Chat" }}</h1>
+  </div>
+  <div class="gd-actions gd-chat-actions">
+    {% if editor_visible %}
+    <a class="kern-btn kern-btn--secondary kern-btn--small" href="/projects/{{ project.id }}/editor">
+      <i aria-hidden="true">description</i><span class="kern-label">Dokumente</span>
+    </a>
+    {% endif %}
+    {% if can_edit %}
+    <a class="kern-btn kern-btn--secondary kern-btn--small" href="/projects/{{ project.id }}/dokumente">
+      <i aria-hidden="true">library_books</i><span class="kern-label">Wissensbasis</span>
+    </a>
+    <form method="post" action="/projects/{{ project.id }}/chats/{{ chat.id }}/als-dokument" class="gd-header-form">
+      <button class="kern-btn kern-btn--secondary kern-btn--small">
+        <i aria-hidden="true">summarize</i><span class="kern-label">Als Dokument speichern</span>
+      </button>
+    </form>
+    {% endif %}
+  </div>
+</div>
 
-  <section class="gd-chat-main">
-    <div class="chat-verlauf" id="nachrichten">
+<div class="gd-chat">
+  <details class="gd-chat-nav" data-gd-chat-history open>
+    <summary>Meine Chats</summary>
+    <nav aria-labelledby="gd-chat-list-title">
+      <div class="kern-card kern-card--hug">
+        <div class="kern-card__container">
+          <div class="gd-row">
+            <h2 class="kern-heading-small gd-grow" id="gd-chat-list-title"><i aria-hidden="true">chat</i> Meine Chats</h2>
+          </div>
+          <form method="post" action="/projects/{{ project.id }}/chats" class="gd-chat-neu">
+            <input type="hidden" name="chat_config_id" id="gd-new-chat-config-id"
+                   value="{{ current_config.id if current_config else '' }}">
+            <button class="kern-btn kern-btn--secondary kern-btn--small">
+              <i aria-hidden="true">add</i>
+              <span class="kern-label">Neuer Chat</span>
+            </button>
+          </form>
+          {% if chats %}
+          <div class="gd-chat-suche">
+            <i aria-hidden="true">search</i>
+            <label class="kern-sr-only" for="gd-chat-filter">Chats durchsuchen</label>
+            <input type="search" id="gd-chat-filter" class="gd-chat-suche__input"
+                   placeholder="Chats filtern …" autocomplete="off"
+                   data-gd-chat-filter="#gd-chat-liste">
+          </div>
+          {% endif %}
+          <ul class="gd-chat-liste" id="gd-chat-liste">
+            {% for c in chats %}
+            <li class="{{ 'aktiv' if c.id == chat.id }}">
+              <a href="/projects/{{ project.id }}/chats/{{ c.id }}"{% if c.id == chat.id %} aria-current="page"{% endif %}>
+                <span class="chat-titel">{{ c.title or "Neuer Chat" }}</span>
+                <span class="chat-zeit kern-body--small kern-body--muted">{{ c.updated_at.strftime("%d.%m. %H:%M") }}</span>
+              </a>
+              <div class="gd-chat-aktionen">
+                <button type="button" class="gd-icon-btn gd-chat-rename-btn"
+                        title="Umbenennen" aria-label="Chat umbenennen"
+                        data-rename-url="/projects/{{ project.id }}/chats/{{ c.id }}/rename"
+                        data-rename-title="{{ c.title or 'Neuer Chat' }}">
+                  <i aria-hidden="true">edit</i>
+                </button>
+                <form method="post" action="/projects/{{ project.id }}/chats/{{ c.id }}/delete"
+                      class="gd-header-form" hx-confirm="Diesen Chat mitsamt Verlauf endgültig löschen?">
+                  <button class="gd-icon-btn" title="Löschen" aria-label="Chat löschen"><i aria-hidden="true">delete</i></button>
+                </form>
+              </div>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+    </nav>
+  </details>
+
+  <section class="gd-chat-main" aria-labelledby="gd-chat-title">
+    <div class="chat-verlauf" id="nachrichten" role="region" aria-label="Nachrichtenverlauf" tabindex="0">
+      {% if not messages %}
+      <p class="kern-body gd-chat-empty">Schreiben Sie eine Nachricht, um das Gespräch zu beginnen. Mit dem Chat-Profil bestimmen Sie, ob der Chat die Projekt-Wissensbasis durchsucht.</p>
+      {% endif %}
       {% for message in messages %}
         {% if message.role == "user" %}
-          <div class="msg-user">{{ message.content }}</div>
+          <div class="msg-user-wrap">
+            <div class="msg-user">{{ message.content }}</div>
+            {% set attachments = message.attachments %}
+            {% set message_id = message.id %}
+            {% include "partials/_chat_attachments.html" %}
+          </div>
         {% elif message.role == "assistant" %}
           <div class="msg-assistant">
             {{ message.html | safe }}
@@ -307,36 +531,101 @@
     </div>
 
     <div class="chat-eingabe">
-      {# Reset via theme.js (data-reset-on-success) statt hx-on — hx-on nutzt
-         new Function() und verstößt gegen die CSP (kein 'unsafe-eval'). #}
-      <form hx-post="/projects/{{ project.id }}/chats/{{ chat.id }}/messages"
+      <form id="gd-chat-form"
+            hx-post="/projects/{{ project.id }}/chats/{{ chat.id }}/messages"
+            hx-encoding="multipart/form-data"
+            enctype="multipart/form-data"
             hx-target="#nachrichten" hx-swap="beforeend"
-            data-reset-on-success
             class="gd-chat-composer">
+        {% if chat_attachments_enabled %}
+        <input type="file" id="gd-chat-files" name="dateien" multiple hidden
+               accept="{{ accept_attachments }}">
+        <div id="gd-composer-attachments" class="gd-composer-attachments" hidden>
+          <div id="gd-composer-chips" class="gd-composer-chips"></div>
+          {% if can_edit %}
+          <div id="gd-composer-embed-prompt" class="gd-composer-embed-prompt">
+            <label for="gd-chat-embed-db">
+              <input type="checkbox" id="gd-chat-embed-db" name="in_wissensbasis" value="true">
+              <span>Anhang auch dauerhaft in die Vektor-DB (Wissensbasis) einbetten</span>
+            </label>
+            <span class="kern-body--small kern-body--muted">
+              Ohne Haken nur für diesen Chat (kann auch danach noch eingebettet werden).
+            </span>
+          </div>
+          {% endif %}
+        </div>
+        {% endif %}
         <label class="kern-sr-only" for="gd-chat-frage">
           {{ "Nachricht" if current_config and not current_config.retrieval_enabled else "Frage zur Wissensbasis" }}
         </label>
+        {% set ph_model = 'Nachricht schreiben, Bild einfügen (Strg+V) oder Datei anhängen …' if chat_attachments_enabled else 'Nachricht schreiben …' %}
+        {% set ph_rag = 'Frage stellen, Bild einfügen (Strg+V) oder Dokument anhängen …' if chat_attachments_enabled else 'Frage zur Wissensbasis stellen …' %}
         <textarea class="gd-chat-composer__input" id="gd-chat-frage" name="frage"
-                  required rows="2"
-                  placeholder="{{ 'Nachricht schreiben …' if current_config and not current_config.retrieval_enabled else 'Frage zur Wissensbasis stellen …' }}"
-                  onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit();}"></textarea>
+                  rows="2"
+                  data-ph-model="{{ ph_model }}"
+                  data-ph-rag="{{ ph_rag }}"
+                  placeholder="{{ ph_model if current_config and not current_config.retrieval_enabled else ph_rag }}"></textarea>
         <div class="gd-chat-composer__footer">
-          <span class="gd-chat-composer__hint kern-body--small kern-body--muted">
-            <kbd>Enter</kbd> senden · <kbd>Shift</kbd> + <kbd>Enter</kbd> neue Zeile
-          </span>
-          <button type="submit" class="gd-chat-composer__send" title="Nachricht senden"
-                  aria-label="Nachricht senden">
-            <i aria-hidden="true">arrow_upward</i>
-          </button>
+          <div class="gd-chat-composer__left">
+            {% if chat_attachments_enabled %}
+            <button type="button" class="gd-chat-composer__attach" id="gd-chat-attach-btn"
+                    title="Bild oder Dokument anhängen (oder per Strg+V / Drag &amp; Drop einfügen)"
+                    aria-label="Bild oder Dokument anhängen">
+              <i aria-hidden="true">attach_file</i>
+            </button>
+            {% endif %}
+            <div class="gd-chat-composer__profile" title="Chat-Profil auswählen">
+              <i aria-hidden="true" id="gd-chat-profil-icon">{{ "forum" if model_chat_active else "tune" }}</i>
+              <label class="kern-sr-only" for="gd-chat-profil">Chat-Profil</label>
+              <select class="gd-chat-composer__select" id="gd-chat-profil" name="chat_config_id"
+                      hx-post="/projects/{{ project.id }}/chats/{{ chat.id }}/profil"
+                      hx-trigger="change"
+                      hx-target="#quellen-sidebar"
+                      hx-swap="innerHTML"
+                      hx-include="this">
+                <option value="" data-mode="rag" {% if not current_config %}selected{% endif %}>
+                  Projektstandard · RAG
+                </option>
+                {% set config_ids = chat_configs | map(attribute='id') | list %}
+                {% for config in chat_configs %}
+                <option value="{{ config.id }}"
+                        data-mode="{{ 'model' if not config.retrieval_enabled else 'rag' }}"
+                        {% if current_config and current_config.id == config.id %}selected{% endif %}>
+                  {{ config.name }} · {{ "Modellchat" if not config.retrieval_enabled else "RAG" }}
+                </option>
+                {% endfor %}
+                {% if current_config and current_config.id not in config_ids %}
+                <option value="{{ current_config.id }}"
+                        data-mode="{{ 'model' if not current_config.retrieval_enabled else 'rag' }}"
+                        selected>
+                  {{ current_config.name }} · {{ "Modellchat" if not current_config.retrieval_enabled else "RAG" }}
+                </option>
+                {% endif %}
+              </select>
+            </div>
+          </div>
+          <div class="gd-chat-composer__right">
+            <span class="gd-chat-composer__hint kern-body--small kern-body--muted">
+              <kbd>Enter</kbd> senden · <kbd>Shift</kbd> + <kbd>Enter</kbd> neue Zeile
+            </span>
+            <button type="button" class="gd-chat-composer__stop" id="gd-chat-stop-btn"
+                    title="Antwort abbrechen" aria-label="Antwort abbrechen" hidden>
+              <i aria-hidden="true">stop</i>
+            </button>
+            <button type="submit" class="gd-chat-composer__send" id="gd-chat-send-btn"
+                    title="Nachricht senden" aria-label="Nachricht senden">
+              <i aria-hidden="true">arrow_upward</i>
+            </button>
+          </div>
         </div>
       </form>
     </div>
   </section>
 
-  <aside class="gd-chat-aside">
+  <aside class="gd-chat-aside" aria-labelledby="gd-chat-sources-title">
     <div class="kern-card kern-card--hug">
       <div class="kern-card__container">
-        <h2 class="kern-heading-small"><i aria-hidden="true">menu_book</i> Quellen</h2>
+        <h2 class="kern-heading-small" id="gd-chat-sources-title"><i aria-hidden="true">menu_book</i> Quellen</h2>
         <div id="quellen-sidebar">
           {% include "partials/_quellen_sidebar.html" %}
         </div>
@@ -347,15 +636,30 @@
 
 <div id="gd-quelle-modal"></div>
 
+<dialog class="gd-dialog" id="gd-chat-rename-dialog" aria-labelledby="gd-chat-rename-title">
+  <h2 class="kern-heading-small" id="gd-chat-rename-title"><i aria-hidden="true">edit</i> Chat umbenennen</h2>
+  <form method="post" id="gd-chat-rename-form" class="gd-stack gd-mt">
+    <div class="kern-form-input">
+      <label class="kern-label" for="gd-chat-rename-input">Titel</label>
+      <input class="kern-form-input__input" type="text" id="gd-chat-rename-input"
+             name="title" required maxlength="300">
+    </div>
+    <div class="gd-dialog-actions">
+      <button type="button" class="kern-btn kern-btn--secondary" id="gd-chat-rename-cancel">
+        <span class="kern-label">Abbrechen</span>
+      </button>
+      <button type="submit" class="kern-btn kern-btn--primary">
+        <i aria-hidden="true">check</i><span class="kern-label">Speichern</span>
+      </button>
+    </div>
+  </form>
+</dialog>
+
 <script>
   (function () {
     var v = document.getElementById("nachrichten");
     function toBottom() {
-      if (v && v.scrollHeight > v.clientHeight) {
-        v.scrollTop = v.scrollHeight;           // Desktop: innerer Verlauf scrollt
-      } else {
-        window.scrollTo(0, document.body.scrollHeight);  // schmale Screens: Seite scrollt
-      }
+      if (v) v.scrollTop = v.scrollHeight;
     }
     // Live-Vorschau: die (unsichtbaren) Roh-Tokens in .stream-text werden bei
     // jeder Änderung als Markdown gerendert in .stream-preview gespiegelt.
@@ -375,10 +679,286 @@
         if (prev._gdHtml !== html) { prev._gdHtml = html; prev.innerHTML = html; }
       });
     }
+    // Profil-Wechsel direkt in der Eingabebox: Platzhalter, Icon und Hidden-Input
+    // synchronisieren sowie defaultSelected aktualisieren.
+    var chatForm = document.getElementById("gd-chat-form");
+    var profilSelect = document.getElementById("gd-chat-profil");
+    var frageInput = document.getElementById("gd-chat-frage");
+    var profilIcon = document.getElementById("gd-chat-profil-icon");
+    var newChatConfig = document.getElementById("gd-new-chat-config-id");
+    var fileInput = document.getElementById("gd-chat-files");
+    var attachBtn = document.getElementById("gd-chat-attach-btn");
+    var attTray = document.getElementById("gd-composer-attachments");
+    var attChips = document.getElementById("gd-composer-chips");
+    var embedCb = document.getElementById("gd-chat-embed-db");
+    var sendBtn = document.getElementById("gd-chat-send-btn");
+    var stopBtn = document.getElementById("gd-chat-stop-btn");
+    var activeSources = [];
+    var pendingFiles = [];
+
+    if (frageInput && chatForm) {
+      frageInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          if (stopBtn && !stopBtn.hidden) return;
+          chatForm.requestSubmit();
+        }
+      });
+    }
+
+    function syncStreamingState() {
+      var streaming = !!(v && v.querySelector("[sse-connect] progress"));
+      if (sendBtn) sendBtn.hidden = streaming;
+      if (stopBtn) stopBtn.hidden = !streaming;
+    }
+
+    function abortActiveStreams() {
+      activeSources.forEach(function (src) {
+        try { src.close(); } catch (_) { /* schon geschlossen */ }
+      });
+      activeSources = [];
+      if (!v) return;
+      v.querySelectorAll("[sse-connect]").forEach(function (el) {
+        var internal = el["htmx-internal-data"];
+        if (internal && internal.sseEventSource) {
+          try { internal.sseEventSource.close(); } catch (_) { /* egal */ }
+          internal.sseEventSource = null;
+        }
+        el.removeAttribute("sse-connect");
+        el.removeAttribute("hx-ext");
+        renderStreams();
+        el.querySelectorAll("progress").forEach(function (p) { p.remove(); });
+        el.querySelectorAll(".stream-text").forEach(function (st) { st.remove(); });
+        if (!el.querySelector(".gd-stream-aborted")) {
+          var note = document.createElement("p");
+          note.className = "kern-body--small kern-body--muted gd-stream-aborted";
+          note.innerHTML = "<em>Antwort abgebrochen.</em>";
+          el.appendChild(note);
+        }
+      });
+      syncStreamingState();
+    }
+
+    if (stopBtn) {
+      stopBtn.addEventListener("click", abortActiveStreams);
+    }
+    if (v) {
+      v.addEventListener("htmx:sseOpen", function (e) {
+        if (e.detail && e.detail.source) activeSources.push(e.detail.source);
+        syncStreamingState();
+      });
+      v.addEventListener("htmx:sseClose", function (e) {
+        if (e.detail && e.detail.source) {
+          activeSources = activeSources.filter(function (s) { return s !== e.detail.source; });
+        }
+        syncStreamingState();
+      });
+      v.addEventListener("htmx:sseError", function () {
+        syncStreamingState();
+      });
+    }
+
+    // Chat umbenennen über natives <dialog>
+    var renameDialog = document.getElementById("gd-chat-rename-dialog");
+    var renameForm = document.getElementById("gd-chat-rename-form");
+    var renameInput = document.getElementById("gd-chat-rename-input");
+    var renameCancel = document.getElementById("gd-chat-rename-cancel");
+    document.querySelectorAll(".gd-chat-rename-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (!renameDialog || !renameForm || !renameInput) return;
+        renameForm.action = btn.getAttribute("data-rename-url") || "";
+        renameInput.value = btn.getAttribute("data-rename-title") || "";
+        renameDialog.showModal();
+        renameInput.select();
+      });
+    });
+    if (renameCancel && renameDialog) {
+      renameCancel.addEventListener("click", function () { renameDialog.close(); });
+    }
+
+    function syncFileInput() {
+      if (!fileInput) return;
+      var dt = new DataTransfer();
+      pendingFiles.forEach(function (f) { dt.items.add(f); });
+      fileInput.files = dt.files;
+      renderAttachmentChips();
+    }
+
+    function renderAttachmentChips() {
+      if (!attTray || !attChips) return;
+      attChips.innerHTML = "";
+      if (!pendingFiles.length) {
+        attTray.hidden = true;
+        if (embedCb) embedCb.checked = false;
+        return;
+      }
+      attTray.hidden = false;
+      pendingFiles.forEach(function (file, idx) {
+        var chip = document.createElement("div");
+        chip.className = "gd-composer-chip";
+        if (file.type && file.type.indexOf("image/") === 0) {
+          var img = document.createElement("img");
+          img.className = "gd-composer-chip__thumb";
+          img.alt = file.name;
+          var reader = new FileReader();
+          reader.onload = function (ev) { img.src = ev.target.result; };
+          reader.readAsDataURL(file);
+          chip.appendChild(img);
+        } else {
+          var ic = document.createElement("i");
+          ic.className = "gd-composer-chip__icon";
+          ic.setAttribute("aria-hidden", "true");
+          ic.textContent = "description";
+          chip.appendChild(ic);
+        }
+        var nameSpan = document.createElement("span");
+        nameSpan.className = "gd-composer-chip__name";
+        nameSpan.title = file.name;
+        nameSpan.textContent = file.name;
+        chip.appendChild(nameSpan);
+
+        var rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "gd-composer-chip__remove";
+        rm.title = "Anhang entfernen";
+        rm.setAttribute("aria-label", "Anhang entfernen");
+        rm.innerHTML = '<i aria-hidden="true">close</i>';
+        rm.addEventListener("click", function () {
+          pendingFiles.splice(idx, 1);
+          syncFileInput();
+        });
+        chip.appendChild(rm);
+        attChips.appendChild(chip);
+      });
+    }
+
+    function addFiles(fileList) {
+      if (!fileList || !fileList.length) return;
+      for (var i = 0; i < fileList.length; i++) {
+        if (pendingFiles.length >= 5) {
+          if (window.gdAlert) window.gdAlert("Maximal 5 Anhänge pro Nachricht erlaubt.");
+          break;
+        }
+        pendingFiles.push(fileList[i]);
+      }
+      syncFileInput();
+    }
+
+    if (attachBtn && fileInput) {
+      attachBtn.addEventListener("click", function () { fileInput.click(); });
+      fileInput.addEventListener("change", function () {
+        if (fileInput.files && fileInput.files.length) {
+          addFiles(fileInput.files);
+        }
+      });
+    }
+
+    // Copy & Paste (Strg+V / Cmd+V) und Drag & Drop nur aktiv, wenn Anhänge erlaubt sind
+    if (chatForm && fileInput) {
+      chatForm.addEventListener("paste", function (e) {
+        var cd = e.clipboardData;
+        if (!cd) return;
+        var pasted = [];
+        if (cd.files && cd.files.length) {
+          for (var i = 0; i < cd.files.length; i++) {
+            var f = cd.files[i];
+            if (!f.name || f.name === "image.png") {
+              var ext = (f.type && f.type.split("/")[1]) || "png";
+              var stamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
+              f = new File([f], "zwischenablage-" + stamp + "." + ext, { type: f.type || "image/png" });
+            }
+            pasted.push(f);
+          }
+        } else if (cd.items) {
+          for (var j = 0; j < cd.items.length; j++) {
+            if (cd.items[j].kind === "file") {
+              var itemFile = cd.items[j].getAsFile();
+              if (itemFile) {
+                var ext2 = (itemFile.type && itemFile.type.split("/")[1]) || "png";
+                var stamp2 = new Date().toISOString().slice(11, 19).replace(/:/g, "");
+                pasted.push(new File([itemFile], "zwischenablage-" + stamp2 + "." + ext2, { type: itemFile.type || "image/png" }));
+              }
+            }
+          }
+        }
+        if (pasted.length) {
+          e.preventDefault();
+          addFiles(pasted);
+        }
+      });
+
+      // Drag & Drop auf die Eingabebox
+      chatForm.addEventListener("dragover", function (e) {
+        e.preventDefault();
+        chatForm.classList.add("is-dragover");
+      });
+      chatForm.addEventListener("dragleave", function (e) {
+        if (!chatForm.contains(e.relatedTarget)) chatForm.classList.remove("is-dragover");
+      });
+      chatForm.addEventListener("drop", function (e) {
+        e.preventDefault();
+        chatForm.classList.remove("is-dragover");
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          addFiles(e.dataTransfer.files);
+        }
+      });
+    }
+
+    if (chatForm) {
+      // Leere Eingabe ohne Anhang verhindern
+      chatForm.addEventListener("htmx:beforeRequest", function (e) {
+        if (e.target !== chatForm) return;
+        var text = frageInput ? frageInput.value.trim() : "";
+        if (!text && !pendingFiles.length) {
+          e.preventDefault();
+          if (frageInput) frageInput.focus();
+        }
+      });
+
+      // Nach erfolgreichem Senden Textarea & Anhänge leeren, Profil behalten
+      chatForm.addEventListener("htmx:afterRequest", function (e) {
+        if (e.target !== chatForm) return;
+        if (e.detail && e.detail.successful) {
+          if (frageInput) frageInput.value = "";
+          pendingFiles = [];
+          syncFileInput();
+          toBottom();
+        } else if (e.detail && e.detail.xhr && e.detail.xhr.status >= 400) {
+          var msg = "Nachricht konnte nicht gesendet werden.";
+          try {
+            var parsed = JSON.parse(e.detail.xhr.responseText);
+            if (parsed && parsed.detail) msg = parsed.detail;
+          } catch (_) { /* kein JSON */ }
+          if (window.gdAlert) window.gdAlert(msg);
+        }
+      });
+    }
+
+    if (profilSelect) {
+      profilSelect.addEventListener("change", function () {
+        Array.prototype.forEach.call(profilSelect.options, function (opt) {
+          opt.defaultSelected = opt.selected;
+        });
+        var chosen = profilSelect.options[profilSelect.selectedIndex];
+        var isModel = chosen && chosen.getAttribute("data-mode") === "model";
+        if (profilIcon) profilIcon.textContent = isModel ? "forum" : "tune";
+        if (frageInput) {
+          frageInput.placeholder = isModel
+            ? (frageInput.getAttribute("data-ph-model") || "Nachricht schreiben …")
+            : (frageInput.getAttribute("data-ph-rag") || "Frage zur Wissensbasis stellen …");
+        }
+        if (newChatConfig) newChatConfig.value = profilSelect.value;
+      });
+    }
     toBottom();
+    syncStreamingState();
     // Während des Token-Streamings bzw. bei neuen Nachrichten unten bleiben.
     if (v) {
-      new MutationObserver(function () { renderStreams(); toBottom(); }).observe(v, {
+      new MutationObserver(function () {
+        renderStreams();
+        syncStreamingState();
+        toBottom();
+      }).observe(v, {
         childList: true, subtree: true, characterData: true,
       });
     }

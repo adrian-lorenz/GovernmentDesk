@@ -135,13 +135,16 @@
             <div class="kern-row">
               <div class="kern-col-12 kern-col-6-md">
                 <div class="kern-form-input">
-                  <label class="kern-label" for="cc-modell">Modell</label>
+                  <label class="kern-label" for="cc-modell">Modell{% if provider_name %} ({{ provider_name }}){% endif %}</label>
                   <div class="kern-form-input__select-wrapper">
                     <select class="kern-form-input__select" id="cc-modell" name="model">
                       <option value="">Plattform-Standard ({{ default_model }})</option>
                       {% for m in models %}
                       <option value="{{ m }}" {% if fd and fd.model == m %}selected{% endif %}>{{ m }}</option>
                       {% endfor %}
+                      {% if fd and fd.model and fd.model not in models %}
+                      <option value="{{ fd.model }}" selected>{{ fd.model }} (gespeichert)</option>
+                      {% endif %}
                     </select>
                   </div>
                 </div>

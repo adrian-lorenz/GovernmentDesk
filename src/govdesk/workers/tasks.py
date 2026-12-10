@@ -4,10 +4,12 @@
 
 """Hintergrund-Tasks: Dokument-Ingestion (Parsen → Chunken → Embedden → Qdrant)."""
 
+import asyncio
 import logging
 import uuid
+from typing import cast
 
-from sqlalchemy import delete
+from sqlalchemy import CursorResult, delete
 
 from govdesk.core.app_settings import get_runtime_config
 from govdesk.db.models import Document, DocumentChunk, DocumentStatus, Project
@@ -71,7 +73,7 @@ async def ingest_document(document_id: str) -> None:
 
         await _set_status(doc_id, DocumentStatus.PARSING)
         assert file_path is not None
-        data = storage.read_file(file_path)
+        data = await asyncio.to_thread(storage.read_file, file_path)
         suffix = PurePosixPath(filename.lower()).suffix
         if suffix in IMAGE_EXTENSIONS:
             if not cfg.ocr_enabled:
@@ -81,7 +83,8 @@ async def ingest_document(document_id: str) -> None:
                 )
             parsed = ParsedDocument(blocks=await ocr_image_to_blocks(cfg, data))
         else:
-            parsed = parser_for(filename).parse(data)
+            parser = parser_for(filename, enable_doc_convert=cfg.enable_doc_convert)
+            parsed = await asyncio.to_thread(parser.parse, data)
             if suffix == ".pdf" and cfg.ocr_enabled:
                 parsed = ParsedDocument(
                     blocks=await ocr_missing_pdf_pages(cfg, data, list(parsed.blocks))
@@ -92,8 +95,9 @@ async def ingest_document(document_id: str) -> None:
         chunks = chunk_blocks(parsed.blocks)
         if not chunks:
             hinweis = (
-                "" if cfg.ocr_enabled else " Für Scans/Bilder den OCR-Modus aktivieren "
-                "(Einstellungen → KI & Modelle)."
+                ""
+                if cfg.ocr_enabled
+                else " Für Scans/Bilder den OCR-Modus aktivieren (Einstellungen → KI & Modelle)."
             )
             raise ValueError(f"Kein Textinhalt gefunden — ist das Dokument leer?{hinweis}")
 
@@ -103,7 +107,7 @@ async def ingest_document(document_id: str) -> None:
         vectors = await embedder.embed([c.text for c in chunks], model=embedding_model)
 
         # 4) Qdrant + Chunk-Metadaten (Re-Ingest: alte Chunks ersetzen)
-        store = VectorStore()
+        store = VectorStore(cfg.qdrant_url)
         try:
             await store.delete_document(collection, doc_id)
             payloads = []
@@ -201,10 +205,12 @@ async def crawl_source(job_id: str) -> None:
         job.started_at = now()
         source_id, project_id = source.id, project.id
         mode, topic = source.mode, (source.topic or "").strip()
+        cfg = await get_runtime_config(db)
+        allow_private_urls = cfg.crawler_allow_private_urls
         # LLM-Provider nur im Agent-Modus (mit Suchauftrag) vorbereiten.
-        llm = llm_model = None
+        llm = None
+        llm_model = ""
         if mode == CrawlMode.AGENT and topic:
-            cfg = await get_runtime_config(db)
             llm = llm_provider_from_config(cfg)
             llm_model = cfg.chat_model
         await db.commit()
@@ -238,7 +244,7 @@ async def crawl_source(job_id: str) -> None:
                 await asyncio.sleep(await robots.crawl_delay(url))
 
                 try:
-                    result = await fetch_page(client, url)
+                    result = await fetch_page(client, url, allow_private=allow_private_urls)
                 except Exception as exc:
                     logger.warning("Abruf fehlgeschlagen: %s (%s)", url, exc)
                     skipped += 1
@@ -492,8 +498,7 @@ async def schedule_connector_syncs(timestamp: int) -> None:
                 continue
             due = last_job is None or (
                 last_job.finished_at is not None
-                and now - last_job.finished_at
-                > timedelta(hours=source.sync_interval_hours or 24)
+                and now - last_job.finished_at > timedelta(hours=source.sync_interval_hours or 24)
             )
             if due:
                 job = ConnectorJob(connector_source_id=source.id)
@@ -598,3 +603,28 @@ async def summarize_chat(chat_id: str, document_id: str, user_id: str) -> None:
         # dann ersetzt werden, wenn zwischenzeitlich jemand tippte.
         await save_document(db, doc, user, html, doc.version)
         await db.commit()
+
+
+@queue.periodic(cron="15 * * * *")
+@queue.task(name="govdesk.cleanup_expired_sessions")
+async def cleanup_expired_sessions(timestamp: int) -> None:
+    """Löscht abgelaufene Sitzungen aus ``sessions``, damit die Tabelle schlank bleibt."""
+    from datetime import UTC, datetime, timedelta
+
+    from govdesk.db.models import AuthSession
+
+    now = datetime.now(UTC)
+    async with get_session_factory()() as db:
+        cfg = await get_runtime_config(db)
+        idle_cutoff = now - timedelta(hours=cfg.session_idle_hours)
+        res = cast(
+            CursorResult[tuple[()]],
+            await db.execute(
+                delete(AuthSession).where(
+                    (AuthSession.expires_at < now) | (AuthSession.last_seen_at < idle_cutoff)
+                )
+            ),
+        )
+        await db.commit()
+        if res.rowcount:
+            logger.info("Session-Cleanup: %d abgelaufene Sitzung(en) entfernt", res.rowcount)

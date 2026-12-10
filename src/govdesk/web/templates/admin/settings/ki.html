@@ -4,153 +4,216 @@
 {% set active = "ki" %}
 
 {% block settings_body %}
-<form method="post" action="/admin/settings/ki">
+{% if cfg.undecryptable_keys %}
+<div class="kern-card kern-card--hug gd-mb">
+  <div class="kern-card__container">
+    <div class="kern-card__body">
+      <p class="kern-body gd-error-text">
+        <i aria-hidden="true">warning</i>
+        <strong>{{ cfg.undecryptable_keys | length }} verschlüsselte Einstellung(en) konnten nicht entschlüsselt werden.</strong>
+        Vermutlich wurde <code>GOVDESK_SECRET_KEY</code> seit dem Speichern geändert — bitte prüfen Sie
+        den Master-Schlüssel oder speichern Sie die Werte neu.
+      </p>
+    </div>
+  </div>
+</div>
+{% endif %}
+<form method="post" action="/admin/settings/ki" id="admin-ki-form" class="gd-stack">
   <div class="kern-card kern-card--hug">
     <div class="kern-card__container">
       <div class="kern-card__header">
-        <h2 class="kern-heading-small"><i aria-hidden="true">dns</i> Ollama</h2>
+        <h2 class="kern-heading-small"><i aria-hidden="true">smart_toy</i> Sprachmodell-Schnittstelle (Chat-LLM)</h2>
+        <p class="kern-body--small kern-body--muted">
+          Wählen Sie die aktive LLM-Schnittstelle für Chats, Zusammenfassungen und den Editor-Assistenten.
+          Alle Schnittstellen unterstützen automatischen Live-Modellabruf; Zugangsdaten werden je Provider
+          verschlüsselt gespeichert und bleiben beim Wechseln erhalten.
+        </p>
       </div>
-      <div class="kern-card__body">
+      <div class="kern-card__body gd-stack">
+        <div class="kern-form-input">
+          <label class="kern-label" for="ki-provider">Aktiver LLM-Provider</label>
+          <div class="kern-form-input__select-wrapper">
+            <select class="kern-form-input__select" id="ki-provider" name="llm_provider"
+                    hx-get="/admin/settings/ki/provider-panel"
+                    hx-trigger="change"
+                    hx-target="#llm-provider-panel"
+                    hx-swap="innerHTML"
+                    hx-include="this">
+              {% for p in providers %}
+              {% set saved_p = cfg.provider_config(p.id) %}
+              <option value="{{ p.id }}" {% if p.id == cfg.llm_provider %}selected{% endif %}>
+                {{ p.name }} — {{ p.region_badge }}{% if p.id != 'ollama' and (saved_p.has_api_key or (p.id == 'openai' and saved_p.base_url)) %} (konfiguriert){% endif %}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div id="llm-provider-panel">
+          {% include "admin/settings/_llm_provider_panel.html" %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="kern-card kern-card--hug">
+    <div class="kern-card__container">
+      <div class="kern-card__header">
+        <div class="gd-row" style="flex-wrap: wrap; gap: .65rem; align-items: center">
+          <h2 class="kern-heading-small gd-grow"><i aria-hidden="true">fact_check</i> Modell- &amp; Funktions-Test</h2>
+          <button type="button" id="admin-model-test-btn" class="kern-btn kern-btn--secondary kern-btn--small"
+                  hx-post="/admin/settings/ki/modell-test"
+                  hx-include="#admin-ki-form"
+                  hx-target="#admin-modell-test-ergebnis"
+                  hx-swap="innerHTML"
+                  hx-indicator="#admin-modell-test-spinner"
+                  hx-disabled-elt="this">
+            <i aria-hidden="true">play_arrow</i><span class="kern-label">Aktuelles Modell live testen</span>
+          </button>
+        </div>
+        <p class="kern-body--small kern-body--muted">
+          Prüft das oben gewählte Modell (auch schon vor dem Speichern) auf Deutsch-Chat, Bilder/Vision,
+          Dokument-Upload &amp; Auswertung, OCR sowie Embeddings/Qdrant und zeigt alle unterstützten Dateitypen &amp; Maximalgrößen.
+        </p>
+      </div>
+      <div class="kern-card__body gd-stack">
+        <div style="display: flex; flex-wrap: wrap; gap: .5rem 1.25rem">
+          <div class="kern-form-check">
+            <input class="kern-form-check__checkbox" type="checkbox" id="admin-mt-vision" name="test_vision" value="true" checked>
+            <label class="kern-label" for="admin-mt-vision">Bilder / Vision</label>
+          </div>
+          <div class="kern-form-check">
+            <input class="kern-form-check__checkbox" type="checkbox" id="admin-mt-docs" name="test_documents" value="true" checked>
+            <label class="kern-label" for="admin-mt-docs">Dokument-Auswertung</label>
+          </div>
+          <div class="kern-form-check">
+            <input class="kern-form-check__checkbox" type="checkbox" id="admin-mt-ocr" name="test_ocr" value="true" checked>
+            <label class="kern-label" for="admin-mt-ocr">OCR (Scans)</label>
+          </div>
+          <div class="kern-form-check">
+            <input class="kern-form-check__checkbox" type="checkbox" id="admin-mt-rag" name="test_rag" value="true" checked>
+            <label class="kern-label" for="admin-mt-rag">Embeddings &amp; Qdrant</label>
+          </div>
+        </div>
+
+        <style>
+          #admin-modell-test-spinner { display: none; align-items: center; gap: .6rem; padding: .6rem .8rem; border-radius: .5rem; background: var(--kern-color-layout-background-hued); border: 1px solid var(--kern-color-layout-border); }
+          #admin-modell-test-spinner.htmx-request { display: flex; }
+        </style>
+        <div id="admin-modell-test-spinner" role="status" aria-live="polite">
+          <progress class="kern-progress" style="inline-size: 8rem"></progress>
+          <span class="kern-body--small">Führe Live-Test aus (Chat, Vision-Testbild, Dokument-Kontext, OCR &amp; Embeddings) …</span>
+        </div>
+
+        <div id="admin-modell-test-ergebnis" aria-live="polite">
+          <p class="kern-body--small kern-body--muted">
+            Aktive Limits:
+            {% for lim in limits %}<strong>{{ lim.scope }}:</strong> {{ lim.max_file_size }}{% if not loop.last %} · {% endif %}{% endfor %}.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="kern-card kern-card--hug">
+    <div class="kern-card__container">
+      <div class="kern-card__header">
+        <h2 class="kern-heading-small"><i aria-hidden="true">forum</i> Chat-Funktionen</h2>
+        <p class="kern-body--small kern-body--muted">
+          Plattformweite Freigaben für den Chat-Bereich (Modellchat ohne RAG und direkte Datei-/Bildanhänge).
+        </p>
+      </div>
+      <div class="kern-card__body gd-stack">
+        <div>
+          <div class="kern-form-check">
+            <input class="kern-form-check__checkbox" type="checkbox"
+                   id="ki-model-chat-enabled" name="model_chat_enabled" value="true"
+                   {% if cfg.model_chat_enabled %}checked{% endif %}>
+            <label class="kern-label" for="ki-model-chat-enabled">
+              Normalen Modellchat als Profilmodus erlauben
+            </label>
+          </div>
+          <p class="kern-hint">
+            Ist die Freigabe deaktiviert, werden entsprechende Profile nicht zur Auswahl
+            angeboten und bestehende Modellchat-Sitzungen können keine neuen Antworten erzeugen.
+          </p>
+        </div>
+
+        <hr class="kern-divider">
+
+        <div>
+          <div class="kern-form-check">
+            <input class="kern-form-check__checkbox" type="checkbox"
+                   id="ki-chat-attachments-enabled" name="chat_attachments_enabled" value="true"
+                   {% if cfg.chat_attachments_enabled %}checked{% endif %}>
+            <label class="kern-label" for="ki-chat-attachments-enabled">
+              Anhänge im Chat (Bilder &amp; Dokumente per Upload, Copy &amp; Paste oder Drag &amp; Drop) erlauben
+            </label>
+          </div>
+          <p class="kern-hint">
+            Ist die Option deaktiviert, werden der Anhang-Button sowie Einfügen/Ablegen von Dateien
+            in der Chat-Eingabebox ausgeblendet und Datei-Uploads im Chat serverseitig abgelehnt.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="kern-card kern-card--hug">
+    <div class="kern-card__container">
+      <div class="kern-card__header">
+        <h2 class="kern-heading-small"><i aria-hidden="true">dns</i> Lokales Ollama (Embeddings &amp; OCR)</h2>
+        <p class="kern-body--small kern-body--muted">
+          Dokument-Embeddings (<strong>{{ cfg.embedding_model }}</strong>) und optionales OCR für Scans
+          laufen lokal über Ollama — unabhängig von der oben gewählten Chat-LLM-Schnittstelle.
+        </p>
+      </div>
+      <div class="kern-card__body gd-stack">
         <div class="kern-form-input">
           <label class="kern-label" for="ki-ollama-url">Ollama-Adresse</label>
           <input class="kern-form-input__input" type="url" id="ki-ollama-url" name="ollama_base_url"
                  value="{{ cfg.ollama_base_url }}" required>
         </div>
         <div class="kern-form-input">
-          <label class="kern-label" for="ki-ollama-key">API-Schlüssel (nur Ollama Cloud)</label>
+          <label class="kern-label" for="ki-ollama-key">API-Schlüssel (optional)</label>
           <input class="kern-form-input__input" type="password" id="ki-ollama-key" name="ollama_api_key"
-                 value="{{ cfg.ollama_api_key or '' }}">
-        </div>
-        <button type="button" class="kern-btn kern-btn--secondary"
-                hx-post="/admin/settings/ollama-test"
-                hx-include="closest form"
-                hx-target="#testergebnis" hx-swap="innerHTML">
-          <i aria-hidden="true">network_check</i><span class="kern-label">Verbindung testen</span>
-        </button>
-        <div id="testergebnis"></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="kern-card kern-card--hug">
-    <div class="kern-card__container">
-      <div class="kern-card__header">
-        <h2 class="kern-heading-small"><i aria-hidden="true">forum</i> Modellchat ohne RAG</h2>
-        <p class="kern-body--small kern-body--muted">
-          Erlaubt Projektprofilen, direkt mit dem Sprachmodell zu chatten, ohne die
-          Projekt-Wissensbasis zu durchsuchen.
-        </p>
-      </div>
-      <div class="kern-card__body">
-        <div class="kern-form-check">
-          <input class="kern-form-check__checkbox" type="checkbox"
-                 id="ki-model-chat-enabled" name="model_chat_enabled" value="true"
-                 {% if cfg.model_chat_enabled %}checked{% endif %}>
-          <label class="kern-label" for="ki-model-chat-enabled">
-            Normalen Modellchat als Profilmodus erlauben
-          </label>
-        </div>
-        <p class="kern-hint">
-          Ist die Freigabe deaktiviert, werden entsprechende Profile nicht zur Auswahl
-          angeboten und bestehende Modellchat-Sitzungen können keine neuen Antworten erzeugen.
-        </p>
-      </div>
-    </div>
-  </div>
-
-  <div class="kern-card kern-card--hug">
-    <div class="kern-card__container">
-      <div class="kern-card__header">
-        <h2 class="kern-heading-small"><i aria-hidden="true">model_training</i> Modelle</h2>
-      </div>
-      <div class="kern-card__body">
-        <div class="kern-form-input">
-          <label class="kern-label" for="ki-llm-modell">Standard-Sprachmodell (Ollama)</label>
-          <div class="kern-form-input__select-wrapper">
-            <select class="kern-form-input__select" id="ki-llm-modell" name="default_llm_model">
-              {% for model in installed %}
-              <option value="{{ model }}" {% if model == cfg.default_llm_model %}selected{% endif %}>{{ model }}</option>
-              {% endfor %}
-              {% if cfg.default_llm_model not in installed %}
-              <option value="{{ cfg.default_llm_model }}" selected>{{ cfg.default_llm_model }} (nicht installiert)</option>
-              {% endif %}
-            </select>
+                 value="" autocomplete="new-password"
+                 placeholder="{% if cfg.ollama_api_key %}Gespeichert — leer lassen zum Beibehalten{% else %}Optional{% endif %}">
+          {% if cfg.ollama_api_key %}
+          <div class="kern-form-check gd-mt">
+            <input class="kern-form-check__checkbox" type="checkbox"
+                   id="ki-ollama-key-clear" name="ollama_api_key_clear" value="true">
+            <label class="kern-label" for="ki-ollama-key-clear">Gespeicherten Ollama-API-Schlüssel entfernen</label>
           </div>
+          {% endif %}
         </div>
+        <div class="gd-row">
+          <button type="button" class="kern-btn kern-btn--secondary"
+                  hx-post="/admin/settings/ollama-test"
+                  hx-include="#ki-ollama-url, #ki-ollama-key, #ki-ollama-key-clear"
+                  hx-target="#testergebnis" hx-swap="innerHTML"
+                  hx-disabled-elt="this">
+            <i aria-hidden="true">network_check</i><span class="kern-label">Verbindung testen &amp; Modelle abrufen</span>
+          </button>
+        </div>
+        <div id="testergebnis" aria-live="polite"></div>
+
         <p class="kern-body--small kern-body--muted">Embedding-Modell: <strong>{{ cfg.embedding_model }}</strong> —
            pro Projekt eingefroren, Wechsel erfordert Neuaufbau.</p>
-      </div>
-    </div>
-  </div>
 
-  <div class="kern-card kern-card--hug">
-    <div class="kern-card__container">
-      <div class="kern-card__header">
-        <h2 class="kern-heading-small"><i aria-hidden="true">cloud</i> Externer LLM-Provider (OpenAI-kompatibel)</h2>
-        <p class="kern-body--small kern-body--muted">Optional: Mistral-API, Teuken via vLLM oder andere souveräne,
-           OpenAI-kompatible Endpunkte. Embeddings laufen weiterhin über Ollama.</p>
-      </div>
-      <div class="kern-card__body">
-        <div class="kern-form-input">
-          <label class="kern-label" for="ki-provider">Aktiver Chat-Provider</label>
-          <div class="kern-form-input__select-wrapper">
-            <select class="kern-form-input__select" id="ki-provider" name="llm_provider">
-              <option value="ollama" {% if cfg.llm_provider != 'openai' %}selected{% endif %}>Ollama (lokal)</option>
-              <option value="openai" {% if cfg.llm_provider == 'openai' %}selected{% endif %}>Extern (OpenAI-kompatibel)</option>
-            </select>
-          </div>
-        </div>
-        <div class="kern-form-input">
-          <label class="kern-label" for="ki-openai-url">Endpunkt-URL</label>
-          <input class="kern-form-input__input" type="url" id="ki-openai-url" name="openai_base_url"
-                 value="{{ cfg.openai_base_url or '' }}" placeholder="https://api.mistral.ai/v1">
-        </div>
-        <div class="kern-form-input">
-          <label class="kern-label" for="ki-openai-key">API-Schlüssel</label>
-          <input class="kern-form-input__input" type="password" id="ki-openai-key" name="openai_api_key"
-                 value="{{ cfg.openai_api_key or '' }}">
-        </div>
-        <div class="kern-form-input">
-          <label class="kern-label" for="ki-openai-modell">Modell</label>
-          <input class="kern-form-input__input" type="text" id="ki-openai-modell" name="openai_model"
-                 value="{{ cfg.openai_model or '' }}" placeholder="z. B. mistral-large-latest" list="ext-models">
-        </div>
-        {% if external_models %}
-        <datalist id="ext-models">
-          {% for m in external_models %}<option value="{{ m }}"></option>{% endfor %}
-        </datalist>
-        {% endif %}
-        <button type="button" class="kern-btn kern-btn--secondary"
-                hx-post="/admin/settings/openai-test"
-                hx-include="closest form"
-                hx-target="#ext-testergebnis" hx-swap="innerHTML">
-          <i aria-hidden="true">network_check</i><span class="kern-label">Verbindung testen</span>
-        </button>
-        <div id="ext-testergebnis"></div>
-      </div>
-    </div>
-  </div>
+        <hr class="kern-divider">
 
-  <div class="kern-card kern-card--hug">
-    <div class="kern-card__container">
-      <div class="kern-card__header">
-        <h2 class="kern-heading-small"><i aria-hidden="true">document_scanner</i> OCR (Scans &amp; Bilder)</h2>
-        <p class="kern-body--small kern-body--muted">Liest beim Einbetten Bilddateien (PNG, JPG, …)
-           und PDF-Seiten ohne Textebene per Vision-Modell aus — lokal über Ollama, läuft im
-           Hintergrund über die Warteschlange.</p>
-      </div>
-      <div class="kern-card__body">
         <div class="kern-form-check">
           <input class="kern-form-check__checkbox" type="checkbox" id="ki-ocr-enabled"
                  name="ocr_enabled" value="true" {% if cfg.ocr_enabled %}checked{% endif %}>
-          <label class="kern-label" for="ki-ocr-enabled">OCR-Modus aktivieren</label>
+          <label class="kern-label" for="ki-ocr-enabled">OCR-Modus für Scans &amp; Bilder aktivieren</label>
         </div>
         <div class="kern-form-input">
           <label class="kern-label" for="ki-ocr-modell">OCR-Modell (Ollama, Vision)</label>
           <input class="kern-form-input__input" type="text" id="ki-ocr-modell" name="ocr_model"
                  value="{{ cfg.ocr_model }}" placeholder="glm-ocr:latest" list="ocr-models">
           <datalist id="ocr-models">
-            {% for m in installed %}<option value="{{ m }}"></option>{% endfor %}
+            {% for m in ollama_models %}<option value="{{ m }}"></option>{% endfor %}
           </datalist>
           <p class="kern-hint">Das Modell muss auf der Ollama-Instanz installiert sein
              (z. B. <code>ollama pull glm-ocr:latest</code>). Pro Dokument werden maximal

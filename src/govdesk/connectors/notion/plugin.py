@@ -167,7 +167,7 @@ class NotionConnector:
         lines: list[str] = []
         cursor: str | None = None
         while True:
-            params = {"page_size": 100}
+            params: dict[str, str | int] = {"page_size": 100}
             if cursor:
                 params["start_cursor"] = cursor
             try:

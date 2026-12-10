@@ -64,7 +64,10 @@ async def delete_empty_chat_sessions(db: AsyncSession, project: Project, user: U
 
 
 async def delete_chat_session(db: AsyncSession, session: ChatSession) -> None:
-    """Löscht eine Chat-Sitzung samt Nachrichten (Cascade)."""
+    """Löscht eine Chat-Sitzung samt Nachrichten (Cascade) und Anhangsdateien."""
+    from govdesk.chat.attachments import delete_message_attachments_files
+
+    delete_message_attachments_files(list(session.messages or []))
     await db.delete(session)
 
 
@@ -74,6 +77,7 @@ async def add_message(
     role: MessageRole,
     content: str,
     citations: list[dict] | None = None,
+    attachments: list[dict] | None = None,
     model: str | None = None,
     model_knowledge_used: bool = False,
     model_chat_used: bool = False,
@@ -83,13 +87,17 @@ async def add_message(
         role=role,
         content=content,
         citations=citations,
+        attachments=attachments or None,
         model=model,
         model_knowledge_used=model_knowledge_used,
         model_chat_used=model_chat_used,
     )
     db.add(message)
     if session.title is None and role == MessageRole.USER:
-        session.title = content[:80] + ("…" if len(content) > 80 else "")
+        title_src = content.strip()
+        if not title_src and attachments:
+            title_src = ", ".join(str(a.get("filename") or "Anhang") for a in attachments[:2])
+        session.title = title_src[:80] + ("…" if len(title_src) > 80 else "")
     await db.flush()
     return message
 
@@ -105,7 +113,9 @@ async def last_message(db: AsyncSession, session_id: uuid.UUID) -> ChatMessage |
 
 
 async def history_for_llm(db: AsyncSession, session_id: uuid.UUID, limit: int = 12) -> list[dict]:
-    """Letzte Nachrichten als LLM-Messages (ältere werden abgeschnitten)."""
+    """Letzte Nachrichten als LLM-Messages inkl. Dokumenttexten und Bildanhängen."""
+    from govdesk.chat.attachments import enrich_message_for_llm
+
     result = await db.execute(
         select(ChatMessage)
         .where(ChatMessage.session_id == session_id)
@@ -113,4 +123,20 @@ async def history_for_llm(db: AsyncSession, session_id: uuid.UUID, limit: int = 
         .limit(limit)
     )
     messages = list(result.scalars())[::-1]
-    return [{"role": m.role.value, "content": m.content} for m in messages]
+    # Roh-Bilder nur für die letzten 2 Nutzer-Nachrichten mit Bildanhang mitsenden,
+    # damit die Request-Größe in langen Chats handhabbar bleibt.
+    image_msg_indices = [
+        idx
+        for idx, m in enumerate(messages)
+        if any(a.get("kind") == "image" for a in (m.attachments or []))
+    ]
+    keep_images_for = set(image_msg_indices[-2:])
+    return [
+        enrich_message_for_llm(
+            m.role.value,
+            m.content,
+            m.attachments,
+            include_images=(idx in keep_images_for),
+        )
+        for idx, m in enumerate(messages)
+    ]

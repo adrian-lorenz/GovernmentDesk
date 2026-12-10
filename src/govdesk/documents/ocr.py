@@ -77,9 +77,7 @@ def _text_blocks(text: str, page_no: int | None) -> list[Block]:
 async def ocr_image_to_blocks(cfg: RuntimeConfig, image: bytes) -> list[Block]:
     text = await ocr_image(cfg, image)
     if not text:
-        raise ValueError(
-            f"OCR ({cfg.ocr_model}) hat keinen Text erkannt — ist das Bild lesbar?"
-        )
+        raise ValueError(f"OCR ({cfg.ocr_model}) hat keinen Text erkannt — ist das Bild lesbar?")
     return _text_blocks(text, page_no=None)
 
 
@@ -126,9 +124,7 @@ async def ocr_missing_pdf_pages(
         if b.page_no:
             zeichen_je_seite[b.page_no] = zeichen_je_seite.get(b.page_no, 0) + len(b.text)
 
-    scan_seiten = [
-        n for n in range(1, seiten + 1) if zeichen_je_seite.get(n, 0) < _MIN_PAGE_CHARS
-    ]
+    scan_seiten = [n for n in range(1, seiten + 1) if zeichen_je_seite.get(n, 0) < _MIN_PAGE_CHARS]
     if not scan_seiten:
         return blocks
     uebersprungen = len(scan_seiten) - MAX_OCR_PAGES

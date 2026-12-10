@@ -41,7 +41,10 @@
     dlg.showModal();
     if (fokusId) {
       var f = document.getElementById(fokusId);
-      if (f) { f.focus(); f.select && f.select(); }
+      if (f) {
+        f.focus();
+        if (typeof f.select === "function") f.select();
+      }
     }
     return dlg;
   }
@@ -57,78 +60,91 @@
     }
   });
 
-  // --- Kontextmenü ---------------------------------------------------------
+  // --- Eintragsaktionen und Suche -------------------------------------------
   var ctxKachel = null;
 
-  function ctxMenue() { return document.getElementById("gd-ctx-menu"); }
-
-  function ctxSchliessen() {
-    var m = ctxMenue();
-    if (m) m.hidden = true;
-    ctxKachel = null;
+  function moveTargets(tile) {
+    var current = explorer().dataset.ordner;
+    return Array.from(document.querySelectorAll(".gd-crumbs [data-drop-ordner], #gd-explorer [data-drop-ordner]"))
+      .filter(function (target) { return target !== tile && target.dataset.dropOrdner !== current; });
   }
 
-  document.addEventListener("contextmenu", function (e) {
-    if (!e.target.closest) return;
-    var kachel = e.target.closest(".gd-tile");
-    var m = ctxMenue();
-    if (!kachel || !m || !canEdit()) return;
-    e.preventDefault();
-    ctxKachel = kachel;
-    // „Eine Ebene nach oben" nur anbieten, wenn wir in einem Ordner stehen.
-    var hoch = document.getElementById("ctx-hoch");
-    if (hoch) hoch.hidden = !explorer().dataset.ordner;
-    m.hidden = false;
-    // Innerhalb des Fensters halten.
-    var b = m.getBoundingClientRect();
-    m.style.left = Math.min(e.clientX, window.innerWidth - b.width - 8) + "px";
-    m.style.top = Math.min(e.clientY, window.innerHeight - b.height - 8) + "px";
+  function openActions(tile, trigger) {
+    if (!tile || !canEdit()) return;
+    ctxKachel = tile;
+    var menu = document.getElementById("gd-ctx-menu");
+    document.getElementById("gd-ctx-name").textContent = tile.dataset.name;
+    menu.querySelector('[data-ctx="verschieben"]').disabled = moveTargets(tile).length === 0;
+    trigger.focus({ preventScroll: true });
+    menu.showModal();
+  }
+
+  document.addEventListener("contextmenu", function (event) {
+    var tile = event.target.closest(".gd-tile");
+    if (!tile || !canEdit()) return;
+    event.preventDefault();
+    openActions(tile, tile);
   });
 
-  document.addEventListener("click", function (e) {
-    var m = ctxMenue();
-    if (!m || m.hidden) return;
-    var aktion = e.target.closest && e.target.closest("[data-ctx]");
-    if (!aktion || !ctxKachel) { ctxSchliessen(); return; }
-    var kachel = ctxKachel;
-    ctxSchliessen();
-    var typ = kachel.dataset.typ, id = kachel.dataset.id, name = kachel.dataset.name;
+  document.addEventListener("input", function (event) {
+    if (event.target.id !== "gd-dok-suche") return;
+    var query = event.target.value.trim().toLocaleLowerCase("de");
+    var count = 0;
+    explorer().querySelectorAll(".gd-tile-row").forEach(function (row) {
+      var name = row.querySelector(".gd-tile").dataset.name.toLocaleLowerCase("de");
+      row.hidden = !name.includes(query);
+      if (!row.hidden) count++;
+    });
+    document.getElementById("gd-dok-treffer").textContent =
+      query ? (count === 0 ? "Keine Treffer" : (count + " Treffer")) : "";
+  });
 
-    if (aktion.dataset.ctx === "oeffnen") {
-      window.location.href = kachel.href;
-    } else if (aktion.dataset.ctx === "umbenennen") {
-      var dlg = dialogOeffnen("dlg-umbenennen", "dlg-umbenennen-name");
-      if (!dlg) return;
+  document.addEventListener("click", function (event) {
+    var actionTrigger = event.target.closest("[data-doc-actions]");
+    if (actionTrigger) {
+      openActions(actionTrigger.closest(".gd-tile-row").querySelector(".gd-tile"), actionTrigger);
+      return;
+    }
+    var action = event.target.closest("[data-ctx]");
+    var menu = document.getElementById("gd-ctx-menu");
+    if (!action || !menu.open || !ctxKachel) return;
+    var tile = ctxKachel;
+    menu.close();
+    var type = tile.dataset.typ, id = tile.dataset.id, name = tile.dataset.name;
+
+    if (action.dataset.ctx === "oeffnen") {
+      window.location.assign(tile.href);
+    } else if (action.dataset.ctx === "umbenennen") {
       var input = document.getElementById("dlg-umbenennen-name");
       input.value = name;
-      input.select();
       var form = document.getElementById("form-umbenennen");
-      form.dataset.url = typ === "ordner"
+      form.dataset.url = type === "ordner"
         ? "/projects/" + pid() + "/editor/ordner/" + id + "/umbenennen"
         : "/projects/" + pid() + "/editor/" + id + "/umbenennen";
-      form.dataset.feld = typ === "ordner" ? "name" : "title";
-    } else if (aktion.dataset.ctx === "hoch") {
-      // In den Elternordner des aktuellen Ordners verschieben: das Backend
-      // kennt nur „Ziel"; die Pfadleiste enthält den Eltern-Link als vorletzten
-      // Drop-Punkt — wir lesen ihn von dort.
-      var crumbs = document.querySelectorAll(".gd-crumbs [data-drop-ordner]");
-      var eltern = crumbs.length ? crumbs[crumbs.length - 1].dataset.dropOrdner : "";
-      verschieben(kachel, eltern);
-    } else if (aktion.dataset.ctx === "loeschen") {
-      var frage = typ === "ordner"
+      form.dataset.feld = type === "ordner" ? "name" : "title";
+      dialogOeffnen("dlg-umbenennen", "dlg-umbenennen-name");
+    } else if (action.dataset.ctx === "verschieben") {
+      var select = document.getElementById("dlg-verschieben-ziel");
+      select.replaceChildren(...moveTargets(tile).map(function (target) {
+        return new Option(target.dataset.dropName || target.dataset.name, target.dataset.dropOrdner);
+      }));
+      dialogOeffnen("dlg-verschieben", "dlg-verschieben-ziel");
+    } else if (action.dataset.ctx === "loeschen") {
+      var question = type === "ordner"
         ? "Ordner „" + name + "“ löschen? Enthaltene Einträge wandern eine Ebene nach oben."
         : "Dokument „" + name + "“ mitsamt Historie löschen?";
-      // Bestätigungs-Modal aus theme.js; Fallback: natives confirm.
       if (window.gdConfirm) {
-        window.gdConfirm(frage, function () { loeschen(typ, id); });
-      } else if (window.confirm(frage)) {
-        loeschen(typ, id);
+        window.gdConfirm(question, function () { loeschen(type, id); });
+      } else if (window.confirm(question)) {
+        loeschen(type, id);
       }
     }
   });
 
-  document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") ctxSchliessen();
+  document.addEventListener("submit", function (event) {
+    if (event.target.id !== "form-verschieben") return;
+    event.preventDefault();
+    verschieben(ctxKachel, document.getElementById("dlg-verschieben-ziel").value);
   });
 
   async function loeschen(typ, id) {

@@ -28,8 +28,10 @@ SPDX-License-Identifier = "OFL-1.1"
 path = [
     "uv.lock",
     "tests/fixtures/**",
+    "tests/accessibility/package*.json",
     "alembic/versions/*.py",
     "deploy/keycloak/realm-export.json",
+    "docs/screenshots/**",
     ".env.example",
 ]
 SPDX-FileCopyrightText = "2026 GovDesk-Mitwirkende"

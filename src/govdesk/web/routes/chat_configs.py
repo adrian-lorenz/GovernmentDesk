@@ -58,6 +58,7 @@ async def _page_context(request: Request, project, user, db: Db, edit: ChatConfi
         "collections": collections,
         "models": models,
         "default_model": cfg.chat_model,
+        "provider_name": cfg.active_provider_spec.name,
         "model_chat_enabled": cfg.model_chat_enabled,
         "edit": edit,
     }
@@ -81,15 +82,15 @@ def _parse_draft(raw: str, project) -> dict:
     if start != -1 and end > start:
         try:
             data = json.loads(text[start : end + 1])
-        except (json.JSONDecodeError, ValueError):
+        except json.JSONDecodeError, ValueError:
             data = {}
     try:
         temperature = max(0.0, min(float(data.get("temperature", 0.2)), 2.0))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         temperature = 0.2
     try:
         top_k = max(1, min(int(data.get("top_k", 4)), 20))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         top_k = 4
     return {
         "name": (str(data.get("name") or f"KI-Profil: {project.name}")).strip()[:150],
@@ -146,7 +147,7 @@ async def config_generate(
         "Erzeuge ein passendes Chat-Profil als JSON mit exakt diesen Feldern: "
         '{"name": "prägnant, max 60 Zeichen", '
         '"system_prompt": "auf Deutsch; definiert Rolle, Tonfall, thematischen Fokus, '
-        "den Umgang mit Quellen/Zitaten [1][2] und das Verhalten, wenn keine Quelle passt\", "
+        'den Umgang mit Quellen/Zitaten [1][2] und das Verhalten, wenn keine Quelle passt", '
         '"temperature": 0.2, "top_k": 4}'
     )
     draft = None

@@ -15,7 +15,7 @@ SUMMARY_SYSTEM = (
 )
 
 PLATZHALTER_HTML = (
-    '<p><em>Die Zusammenfassung wird im Hintergrund erstellt und erscheint hier '
+    "<p><em>Die Zusammenfassung wird im Hintergrund erstellt und erscheint hier "
     "automatisch, sobald sie fertig ist …</em></p>"
 )
 

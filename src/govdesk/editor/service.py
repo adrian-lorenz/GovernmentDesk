@@ -67,9 +67,7 @@ async def create_document(
     )
     db.add(doc)
     await db.flush()
-    db.add(
-        EditorRevision(document_id=doc.id, version=doc.version, content="", author_id=user.id)
-    )
+    db.add(EditorRevision(document_id=doc.id, version=doc.version, content="", author_id=user.id))
     return doc
 
 
@@ -83,9 +81,7 @@ async def save_document(
     doc.content = content
     doc.updated_by = user.id
     db.add(
-        EditorRevision(
-            document_id=doc.id, version=doc.version, content=content, author_id=user.id
-        )
+        EditorRevision(document_id=doc.id, version=doc.version, content=content, author_id=user.id)
     )
     await db.flush()
     return doc
@@ -143,9 +139,7 @@ async def create_folder(
     return folder
 
 
-async def folder_breadcrumbs(
-    db: AsyncSession, folder: EditorFolder | None
-) -> list[EditorFolder]:
+async def folder_breadcrumbs(db: AsyncSession, folder: EditorFolder | None) -> list[EditorFolder]:
     """Pfad von der Wurzel bis zum Ordner (für die Breadcrumb-Leiste)."""
     crumbs: list[EditorFolder] = []
     current = folder

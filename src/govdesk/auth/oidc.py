@@ -17,30 +17,30 @@ from authlib.integrations.starlette_client import OAuth
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from govdesk.core.config import get_settings
+from govdesk.core.app_settings import RuntimeConfig
 from govdesk.db.models import OidcIdentity, User
 
 logger = logging.getLogger(__name__)
 
 _oauth: OAuth | None = None
+_oauth_signature: tuple[str, str | None, str | None] | None = None
 
 
-def oidc_client():
-    global _oauth
-    settings = get_settings()
-    if not settings.oidc_enabled or not settings.oidc_issuer:
+def oidc_client(cfg: RuntimeConfig):
+    global _oauth, _oauth_signature
+    if not cfg.oidc_enabled or not cfg.oidc_issuer:
         return None
-    if _oauth is None:
+    signature = (cfg.oidc_issuer.rstrip("/"), cfg.oidc_client_id, cfg.oidc_client_secret)
+    if _oauth is None or _oauth_signature != signature:
         _oauth = OAuth()
         _oauth.register(
             name="keycloak",
-            client_id=settings.oidc_client_id,
-            client_secret=settings.oidc_client_secret,
-            server_metadata_url=(
-                f"{settings.oidc_issuer.rstrip('/')}/.well-known/openid-configuration"
-            ),
+            client_id=cfg.oidc_client_id,
+            client_secret=cfg.oidc_client_secret,
+            server_metadata_url=f"{signature[0]}/.well-known/openid-configuration",
             client_kwargs={"scope": "openid profile email", "code_challenge_method": "S256"},
         )
+        _oauth_signature = signature
     return _oauth.keycloak
 
 

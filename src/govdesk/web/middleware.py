@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from govdesk.auth.service import SESSION_COOKIE, resolve_session
-from govdesk.core.app_settings import get_all_settings
+from govdesk.core.app_settings import build_runtime_config, get_all_settings
 from govdesk.core.branding import (
     DEFAULT_ACCENT_COLOR,
     DEFAULT_PRIMARY_COLOR,
@@ -63,6 +63,7 @@ class WebSessionMiddleware(BaseHTTPMiddleware):
             if not self._setup_done:
                 self._setup_done = await admin_exists(db)
             settings = await get_all_settings(db)
+            request.state.cookie_secure = build_runtime_config(settings).cookie_secure
             request.state.platform_name = settings.get("platform_name") or "GovDesk"
             request.state.platform_subtitle = settings.get("platform_subtitle") or None
             request.state.platform_logo_hash = settings.get("branding_logo_hash") or None

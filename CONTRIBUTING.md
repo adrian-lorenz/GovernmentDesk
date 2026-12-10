@@ -36,6 +36,27 @@ uv run reuse lint                    # Lizenz-Compliance (REUSE)
 
 Jeder Merge Request muss die Lint- und Unit-Stufen der CI bestehen.
 
+### Barrierefreiheit im Browser
+
+Für den ersten Lauf mit Node.js ab Version 20 installieren Sie die gesperrten
+Testabhängigkeiten und den Playwright-Browser:
+
+```bash
+npm --prefix tests/accessibility ci
+cd tests/accessibility && npx playwright install chromium && cd ../..
+make test-a11y
+```
+
+In einer Linux-CI installiert `npx playwright install --with-deps chromium`
+bei Bedarf auch die Systembibliotheken. Der Test startet einen lokalen Server
+mit produktiven Templates und Beispieldaten. PostgreSQL, Qdrant und Modelle sind
+dafür nicht erforderlich.
+
+axe-core prüft ausgewählte Ansichten auf automatisch erkennbare WCAG-A- und
+AA-Verstöße. Playwright prüft zusätzlich Tastaturbedienung, Fokusführung und
+das Layout auf einem schmalen Bildschirm. Die Tests ergänzen manuelle Prüfungen
+mit Screenreadern.
+
 ## Konventionen
 
 - **Sprache**: UI-Texte, Doku und Commit-Messages auf Deutsch; Bezeichner im

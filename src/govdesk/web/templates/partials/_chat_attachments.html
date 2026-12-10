@@ -1,0 +1,54 @@
+{# SPDX-FileCopyrightText: 2026 GovDesk-Mitwirkende #}
+{# SPDX-License-Identifier: EUPL-1.2 #}
+{% if attachments %}
+<div class="gd-msg-attachments">
+  {% for att in attachments %}
+  <div class="gd-msg-att">
+    <div class="gd-msg-att__main">
+      {% if att.kind == "image" %}
+      <a href="/projects/{{ project.id }}/chats/{{ chat.id }}/attachments/{{ att.id }}"
+         target="_blank" rel="noopener noreferrer" class="gd-msg-att__thumb-link" title="{{ att.filename }}">
+        <img class="gd-msg-att__thumb"
+             src="/projects/{{ project.id }}/chats/{{ chat.id }}/attachments/{{ att.id }}"
+             alt="{{ att.filename }}">
+      </a>
+      {% else %}
+      <span class="gd-msg-att__icon"><i aria-hidden="true">description</i></span>
+      {% endif %}
+      <div class="gd-grow">
+        <a class="gd-msg-att__name"
+           href="/projects/{{ project.id }}/chats/{{ chat.id }}/attachments/{{ att.id }}"
+           target="_blank" rel="noopener noreferrer">{{ att.filename }}</a>
+        <div class="gd-msg-att__meta">
+          {{ att.size_label or "" }}{% if att.kind == "image" %} · Bild{% else %} · Dokument{% endif %}
+          {% if att.truncated %} · Textauszug gekürzt{% endif %}
+        </div>
+      </div>
+    </div>
+    {% if can_edit %}
+    <div class="gd-att-embed-box">
+      {% if att.document_id %}
+      <span class="gd-att-embedded">
+        <i aria-hidden="true">check_circle</i>
+        In Vektor-DB (Wissensbasis) ·
+        <a href="/projects/{{ project.id }}/dokumente">Dokumente</a>
+      </span>
+      {% else %}
+      <span class="gd-att-embed-prompt">In Vektor-DB (Wissensbasis) einbetten?</span>
+      {% if att.embed_note %}
+      <span class="gd-att-embed-error">{{ att.embed_note }}</span>
+      {% endif %}
+      <button type="button" class="gd-att-embed-btn"
+              hx-post="/projects/{{ project.id }}/chats/{{ chat.id }}/messages/{{ message_id }}/attachments/{{ att.id }}/embed"
+              hx-target="closest .gd-att-embed-box"
+              hx-swap="outerHTML"
+              hx-disabled-elt="this">
+        <i aria-hidden="true">database</i> Einbetten
+      </button>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}

@@ -12,7 +12,9 @@ from pydantic import BaseModel, Field, HttpUrl
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from govdesk.auth.apikey import ApiProject, require_api_key
+from govdesk.core.app_settings import get_runtime_config
 from govdesk.core.audit import audit
+from govdesk.core.net import UnsafeURLError, assert_safe_url
 from govdesk.db.models import ApiKey, CrawlJob, CrawlMode, CrawlSource
 from govdesk.db.session import get_db
 
@@ -39,10 +41,18 @@ async def api_crawl_url(
 ) -> CrawlJobOut:
     from govdesk.workers.tasks import crawl_source as crawl_task
 
+    cfg = await get_runtime_config(db)
+    try:
+        safe_url = await assert_safe_url(
+            str(body.url), allow_private=cfg.crawler_allow_private_urls
+        )
+    except UnsafeURLError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     source = CrawlSource(
         project_id=project.id,
-        name=body.name or str(body.url)[:200],
-        start_url=str(body.url),
+        name=body.name or safe_url[:200],
+        start_url=safe_url,
         mode=CrawlMode.SINGLE,
     )
     db.add(source)

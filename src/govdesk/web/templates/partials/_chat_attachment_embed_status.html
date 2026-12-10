@@ -1,0 +1,15 @@
+{# SPDX-FileCopyrightText: 2026 GovDesk-Mitwirkende #}
+{# SPDX-License-Identifier: EUPL-1.2 #}
+<div class="gd-att-embed-box">
+  {% if ok %}
+  <span class="gd-att-embedded">
+    <i aria-hidden="true">check_circle</i>
+    In Vektor-DB eingereiht ·
+    <a href="/projects/{{ project.id }}/dokumente">Wissensbasis öffnen</a>
+  </span>
+  {% else %}
+  <span class="gd-att-embed-error">
+    <i aria-hidden="true">error</i> {{ error }}
+  </span>
+  {% endif %}
+</div>

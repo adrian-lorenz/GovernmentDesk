@@ -57,6 +57,15 @@ def test_branding_values_are_normalized() -> None:
     assert normalize_ui_scale("90") == 90
 
 
-def test_contrast_color_chooses_readable_foreground() -> None:
-    assert contrast_color("#ffffff") == "#131525"
-    assert contrast_color("#000000") == "#ffffff"
+@pytest.mark.parametrize(
+    ("background", "foreground"),
+    [
+        ("#ffffff", "#131525"),
+        ("#000000", "#ffffff"),
+        ("#767676", "#ffffff"),
+        ("#777777", "#000000"),
+        ("#ff7700", "#131525"),
+    ],
+)
+def test_contrast_color_chooses_readable_foreground(background: str, foreground: str) -> None:
+    assert contrast_color(background) == foreground

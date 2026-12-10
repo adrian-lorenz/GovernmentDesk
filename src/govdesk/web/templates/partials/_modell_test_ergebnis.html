@@ -1,0 +1,194 @@
+{# SPDX-FileCopyrightText: 2026 GovDesk-Mitwirkende #}
+{# SPDX-License-Identifier: EUPL-1.2 #}
+<style>
+  .gd-mt-report { display: grid; gap: 1rem; margin-block-start: .75rem; }
+  .gd-mt-banner {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: .65rem;
+    padding: .75rem 1rem;
+    border-radius: .65rem;
+    border: 1px solid var(--kern-color-layout-border);
+    background: var(--kern-color-layout-background-hued);
+  }
+  .gd-mt-banner--ok { border-inline-start: 4px solid var(--kern-color-feedback-success); }
+  .gd-mt-banner--warn { border-inline-start: 4px solid var(--kern-color-feedback-warning); }
+  .gd-mt-banner--fail { border-inline-start: 4px solid var(--kern-color-feedback-danger); }
+  .gd-mt-checks { display: grid; gap: .6rem; }
+  .gd-mt-check {
+    display: flex; align-items: flex-start; gap: .75rem;
+    padding: .75rem .9rem;
+    border: 1px solid var(--kern-color-layout-border);
+    border-radius: .65rem;
+    background: var(--kern-color-layout-background-default);
+  }
+  .gd-mt-check__icon {
+    inline-size: 2.25rem; block-size: 2.25rem; flex: 0 0 auto;
+    display: inline-grid; place-items: center; border-radius: .5rem;
+    background: var(--kern-color-layout-background-hued);
+  }
+  .gd-mt-check__icon--ok { color: var(--kern-color-feedback-success); }
+  .gd-mt-check__icon--warn { color: var(--kern-color-feedback-warning); }
+  .gd-mt-check__icon--fail { color: var(--kern-color-feedback-danger); }
+  .gd-mt-check__icon--skipped { color: var(--kern-color-layout-text-muted); }
+  .gd-mt-check__body { flex: 1 1 auto; min-inline-size: 0; display: grid; gap: .2rem; }
+  .gd-mt-check__head {
+    display: flex; align-items: center; flex-wrap: wrap; gap: .45rem;
+  }
+  .gd-mt-check__rec {
+    margin-block-start: .25rem;
+    padding: .35rem .55rem;
+    border-radius: .4rem;
+    background: var(--kern-color-layout-background-hued);
+    font-size: .85rem;
+  }
+  .gd-mt-grid {
+    display: grid; gap: .65rem;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  }
+  .gd-mt-limit {
+    padding: .65rem .8rem;
+    border: 1px solid var(--kern-color-layout-border);
+    border-radius: .55rem;
+    background: var(--kern-color-layout-background-hued);
+  }
+  .gd-mt-limit__val { font-weight: 700; color: var(--kern-color-action-default); }
+  .gd-mt-table-wrap { overflow-x: auto; }
+  .gd-mt-table {
+    inline-size: 100%; border-collapse: collapse; font-size: .88rem;
+  }
+  .gd-mt-table th, .gd-mt-table td {
+    text-align: start; padding: .45rem .55rem;
+    border-block-end: 1px solid var(--kern-color-layout-border);
+    vertical-align: middle;
+  }
+  .gd-mt-table th {
+    font-weight: 600; color: var(--kern-color-layout-text-muted);
+    font-size: .8rem; text-transform: uppercase; letter-spacing: .02em;
+  }
+  .gd-mt-dot { display: inline-flex; align-items: center; gap: .2rem; }
+  .gd-mt-dot i { font-size: 1rem; vertical-align: 0; }
+</style>
+
+<div class="gd-mt-report" data-gd-model-test-report>
+  <div class="gd-mt-banner gd-mt-banner--{{ report.overall_status }}">
+    <div>
+      <strong>{{ report.provider_name }}</strong> · <code>{{ report.model_id }}</code>
+      <div class="kern-body--small kern-body--muted">
+        {{ report.ok_count }} bereit
+        {% if report.warn_count %} · {{ report.warn_count }} eingeschränkt{% endif %}
+        {% if report.fail_count %} · {{ report.fail_count }} fehlgeschlagen{% endif %}
+      </div>
+    </div>
+    <div>
+      {% if report.overall_status == "ok" %}
+        <span class="kern-badge kern-badge--success kern-badge--small"><span class="kern-label"><i aria-hidden="true">verified</i> Voll einsatzbereit</span></span>
+      {% elif report.overall_status == "warn" %}
+        <span class="kern-badge kern-badge--warning kern-badge--small"><span class="kern-label"><i aria-hidden="true">info</i> Mit Hinweisen bereit</span></span>
+      {% else %}
+        <span class="kern-badge kern-badge--danger kern-badge--small"><span class="kern-label"><i aria-hidden="true">error</i> Nachbesserung nötig</span></span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="gd-mt-checks">
+    {% for check in report.checks %}
+    <div class="gd-mt-check" data-check-key="{{ check.key }}" data-check-status="{{ check.status }}">
+      <span class="gd-mt-check__icon gd-mt-check__icon--{{ check.status }}">
+        <i aria-hidden="true">{{ check.icon }}</i>
+      </span>
+      <div class="gd-mt-check__body">
+        <div class="gd-mt-check__head">
+          <strong>{{ check.title }}</strong>
+          {% if check.status == "ok" %}
+            <span class="kern-badge kern-badge--success kern-badge--small"><span class="kern-label"><i aria-hidden="true">check</i> Bereit</span></span>
+          {% elif check.status == "warn" %}
+            <span class="kern-badge kern-badge--warning kern-badge--small"><span class="kern-label"><i aria-hidden="true">warning</i> Eingeschränkt</span></span>
+          {% elif check.status == "fail" %}
+            <span class="kern-badge kern-badge--danger kern-badge--small"><span class="kern-label"><i aria-hidden="true">close</i> Nicht verfügbar</span></span>
+          {% else %}
+            <span class="kern-badge kern-badge--small"><span class="kern-label">Optional / Aus</span></span>
+          {% endif %}
+          {% if check.latency_ms is not none %}
+            <span class="kern-body--small kern-body--muted">{{ check.latency_ms }} ms</span>
+          {% endif %}
+        </div>
+        <div class="kern-body--small"><strong>{{ check.summary }}</strong></div>
+        {% if check.detail %}
+          <div class="kern-body--small kern-body--muted">{{ check.detail }}</div>
+        {% endif %}
+        {% if check.recommendation %}
+          <div class="gd-mt-check__rec">
+            <i aria-hidden="true" style="font-size: 1rem; vertical-align: -2px">lightbulb</i>
+            {{ check.recommendation }}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div>
+    <h3 class="kern-heading-x-small"><i aria-hidden="true">straighten</i> Upload- &amp; Größenlimits</h3>
+    <div class="gd-mt-grid gd-mt">
+      {% for lim in report.limits %}
+      <div class="gd-mt-limit">
+        <div class="kern-body--small"><strong>{{ lim.scope }}</strong></div>
+        <div class="gd-mt-limit__val">{{ lim.max_file_size }}</div>
+        <div class="kern-body--small kern-body--muted">{{ lim.extra }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <details open>
+    <summary class="kern-heading-x-small" style="cursor: pointer">
+      <i aria-hidden="true">folder_open</i> Dokumenttypen &amp; Dateiformate ({{ report.formats | length }} Gruppen)
+    </summary>
+    <div class="gd-mt-table-wrap gd-mt">
+      <table class="gd-mt-table">
+        <thead>
+          <tr>
+            <th>Format</th>
+            <th>Typ</th>
+            <th>Chat</th>
+            <th>Wissensbasis</th>
+            <th>Status &amp; Hinweis</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for fmt in report.formats %}
+          <tr>
+            <td><code>{{ fmt.extension }}</code></td>
+            <td>{{ fmt.label }}</td>
+            <td>
+              {% if fmt.chat_supported %}
+                <span class="gd-mt-dot gd-success-text"><i aria-hidden="true">check_circle</i> Ja</span>
+              {% else %}
+                <span class="gd-mt-dot kern-body--muted"><i aria-hidden="true">remove_circle_outline</i> Nein</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if fmt.kb_supported %}
+                <span class="gd-mt-dot gd-success-text"><i aria-hidden="true">check_circle</i> Ja</span>
+              {% else %}
+                <span class="gd-mt-dot kern-body--muted"><i aria-hidden="true">remove_circle_outline</i> Nein</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if fmt.status == "ok" %}
+                <span class="gd-success-text">{{ fmt.note }}</span>
+              {% elif fmt.status == "warn" %}
+                <span class="gd-warning-text">{{ fmt.note }}</span>
+              {% elif fmt.status == "fail" %}
+                <span class="gd-error-text">{{ fmt.note }}</span>
+              {% else %}
+                <span class="kern-body--muted">{{ fmt.note }}</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</div>

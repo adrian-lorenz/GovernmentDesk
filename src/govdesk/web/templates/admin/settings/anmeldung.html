@@ -4,37 +4,79 @@
 {% set active = "anmeldung" %}
 
 {% block settings_body %}
-<div class="kern-card kern-card--hug">
-  <div class="kern-card__container">
-    <div class="kern-card__header gd-row">
-      <h2 class="kern-heading-small gd-grow"><i aria-hidden="true">lock</i> Anmeldung (OIDC / SSO)</h2>
-      {% if oidc_info.enabled %}<span class="kern-badge kern-badge--success kern-badge--small"><i aria-hidden="true">check</i><span class="kern-label">aktiv</span></span>
-      {% else %}<span class="kern-badge kern-badge--small"><span class="kern-label">deaktiviert</span></span>{% endif %}
-    </div>
-    <div class="kern-card__body">
-      <ul class="gd-doc-liste kern-w-full">
-        <li class="gd-doc-row">
-          <div class="gd-grow kern-body--small"><strong>Lokale Anmeldung</strong></div>
-          <span class="kern-body--small">{{ "erlaubt" if oidc_info.local_login else "gesperrt" }}</span>
-        </li>
-        <li class="gd-doc-row">
-          <div class="gd-grow kern-body--small"><strong>Issuer</strong>
-            <div class="kern-body--muted">{{ oidc_info.issuer }}</div></div>
-        </li>
-        <li class="gd-doc-row">
-          <div class="gd-grow kern-body--small"><strong>Client-ID</strong>
-            <div class="kern-body--muted">{{ oidc_info.client_id }}</div></div>
-        </li>
-        <li class="gd-doc-row">
-          <div class="gd-grow kern-body--small"><strong>Redirect-URI</strong>
-            <div class="kern-body--muted">{{ oidc_info.redirect_uri }}</div></div>
-        </li>
-      </ul>
-      <p class="kern-body--small kern-body--muted">OIDC wird aus Sicherheitsgründen über die Server-Umgebung
-        konfiguriert: <code>GOVDESK_OIDC_ENABLED</code>, <code>GOVDESK_OIDC_ISSUER</code>,
-        <code>GOVDESK_OIDC_CLIENT_ID</code>, <code>GOVDESK_OIDC_CLIENT_SECRET</code>,
-        <code>GOVDESK_LOCAL_LOGIN_ENABLED</code>.</p>
+<form method="post" action="/admin/settings/anmeldung" class="gd-stack">
+  <div class="kern-card kern-card--hug">
+    <div class="kern-card__container">
+      <div class="kern-card__header gd-row">
+        <h2 class="kern-heading-small gd-grow"><i aria-hidden="true">lock</i> Anmeldung &amp; OIDC / SSO</h2>
+        {% if cfg.oidc_enabled %}
+          <span class="kern-badge kern-badge--success kern-badge--small"><span class="kern-label"><i aria-hidden="true">check</i> OIDC aktiv</span></span>
+        {% else %}
+          <span class="kern-badge kern-badge--small"><span class="kern-label">OIDC deaktiviert</span></span>
+        {% endif %}
+      </div>
+      <div class="kern-card__body gd-stack">
+        <p class="kern-body--small kern-body--muted">
+          Alle Anmelde- und OIDC-Zugangsdaten werden Fernet-verschlüsselt in der Datenbank gespeichert
+          und greifen sofort ohne Neustart.
+        </p>
+
+        <div class="kern-form-check">
+          <input class="kern-form-check__checkbox" type="checkbox"
+                 id="oidc-local-login" name="local_login_enabled" value="true"
+                 {% if cfg.local_login_enabled %}checked{% endif %}>
+          <label class="kern-label" for="oidc-local-login">Lokale Passwort-Anmeldung erlauben</label>
+        </div>
+        <p class="kern-hint">
+          Kann nur deaktiviert werden, wenn OIDC aktiviert ist — sonst bleibt die lokale Anmeldung als Schutz aktiv.
+        </p>
+
+        <hr class="kern-divider">
+
+        <div class="kern-form-check">
+          <input class="kern-form-check__checkbox" type="checkbox"
+                 id="oidc-enabled" name="oidc_enabled" value="true"
+                 {% if cfg.oidc_enabled %}checked{% endif %}>
+          <label class="kern-label" for="oidc-enabled">OIDC / Keycloak-SSO aktivieren</label>
+        </div>
+
+        <div class="kern-form-input">
+          <label class="kern-label" for="oidc-issuer">OIDC-Issuer-URL</label>
+          <input class="kern-form-input__input" type="url" id="oidc-issuer" name="oidc_issuer"
+                 value="{{ cfg.oidc_issuer or '' }}"
+                 placeholder="https://keycloak.example.de/realms/govdesk">
+          <p class="kern-hint">
+            Redirect-URI für Ihren OIDC-Client: <code>{{ redirect_uri }}</code>
+          </p>
+        </div>
+
+        <div class="kern-form-input">
+          <label class="kern-label" for="oidc-client-id">Client-ID</label>
+          <input class="kern-form-input__input" type="text" id="oidc-client-id" name="oidc_client_id"
+                 value="{{ cfg.oidc_client_id or '' }}" placeholder="govdesk">
+        </div>
+
+        <div class="kern-form-input">
+          <label class="kern-label" for="oidc-client-secret">Client-Secret</label>
+          <input class="kern-form-input__input" type="password" id="oidc-client-secret"
+                 name="oidc_client_secret" value="" autocomplete="new-password"
+                 placeholder="{% if cfg.has_oidc_client_secret %}Verschlüsselt gespeichert — leer lassen zum Beibehalten{% else %}Optional bei Public Client / PKCE{% endif %}">
+          {% if cfg.has_oidc_client_secret %}
+          <div class="kern-form-check gd-mt">
+            <input class="kern-form-check__checkbox" type="checkbox"
+                   id="oidc-secret-clear" name="oidc_client_secret_clear" value="true">
+            <label class="kern-label" for="oidc-secret-clear">Gespeichertes Client-Secret entfernen</label>
+          </div>
+          {% endif %}
+        </div>
+      </div>
     </div>
   </div>
-</div>
+
+  <div class="gd-dialog-actions">
+    <button type="submit" class="kern-btn kern-btn--primary">
+      <i aria-hidden="true">save</i><span class="kern-label">Verschlüsselt speichern</span>
+    </button>
+  </div>
+</form>
 {% endblock %}

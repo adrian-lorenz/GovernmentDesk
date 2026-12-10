@@ -5,9 +5,11 @@
 """SSE-Streaming einer Chat-Antwort: Retrieval → Prompt → Token-Stream → Zitate."""
 
 import asyncio
+import base64
 import html
 import logging
 import uuid
+from typing import Any
 
 import markdown_it
 import nh3
@@ -57,6 +59,78 @@ MODEL_CHAT_DISABLED_ANSWER = (
     "deaktiviert. Bitte wählen Sie für einen neuen Chat ein RAG-Profil."
 )
 
+ATTACHMENT_SYSTEM_PROMPT = """Du bist GovDesk, ein Assistent für Behörden. \
+Der Nutzer hat direkt im Chat ein oder mehrere Dokumente bzw. Bilder angehängt. \
+Analysiere die bereitgestellten Anhänge sorgfältig und beantworte die Frage auf Deutsch, \
+präzise und sachlich. Wenn zusätzlich Projektquellen vorliegen, zitiere diese mit [1], [2] usw."""
+
+
+async def _stream_with_vision_fallback(
+    provider,
+    messages: list[dict[str, Any]],
+    *,
+    model: str,
+    temperature: float,
+    cfg,
+):
+    """Streamt Antworten; falls ein reines Text-Modell Bilder ablehnt, greift optional OCR."""
+    has_images = any(bool(m.get("images")) for m in messages)
+    emitted_any = False
+    try:
+        async for token in provider.stream_chat(messages, model=model, temperature=temperature):
+            emitted_any = True
+            yield token
+        return
+    except Exception:
+        if emitted_any or not has_images:
+            raise
+        logger.warning(
+            "Multimodaler Chat-Aufruf mit Modell %s fehlgeschlagen — prüfe OCR-Fallback",
+            model,
+            exc_info=True,
+        )
+
+    if not cfg.ocr_enabled:
+        yield (
+            f"Das aktive Sprachmodell (**{model}**) unterstützt keine direkte Bildverarbeitung. "
+            "Bitte wählen Sie ein Vision-fähiges Modell oder aktivieren Sie unter "
+            "**Einstellungen → KI & Modelle** den OCR-Modus für Bilder."
+        )
+        return
+
+    from govdesk.documents.ocr import ocr_image
+
+    fallback_messages: list[dict[str, Any]] = []
+    for msg in messages:
+        imgs = msg.get("images")
+        if isinstance(imgs, list) and imgs:
+            ocr_texts: list[str] = []
+            for idx, img in enumerate(imgs, start=1):
+                b64 = img.get("data_b64") if isinstance(img, dict) else str(img)
+                if not b64:
+                    continue
+                try:
+                    raw_bytes = base64.b64decode(b64)
+                    text = await ocr_image(cfg, raw_bytes)
+                    if text:
+                        ocr_texts.append(f"--- OCR-Text aus Bild {idx} ---\n{text}")
+                except Exception:
+                    logger.warning(
+                        "OCR-Fallback für Chat-Bild %d fehlgeschlagen", idx, exc_info=True
+                    )
+            base_content = str(msg.get("content") or "")
+            if ocr_texts:
+                joined = "\n\n".join(ocr_texts)
+                base_content = f"{base_content}\n\n{joined}" if base_content else joined
+            fallback_messages.append({"role": msg["role"], "content": base_content})
+        else:
+            fallback_messages.append({"role": msg["role"], "content": msg.get("content", "")})
+
+    async for token in provider.stream_chat(
+        fallback_messages, model=model, temperature=temperature
+    ):
+        yield token
+
 
 def render_markdown(text: str) -> str:
     return nh3.clean(_md.render(text))
@@ -97,6 +171,10 @@ async def stream_answer(
             session = await get_chat_session(db, session_id)
             if session is not None and session.chat_config_id is not None:
                 chat_config = await db.get(ChatConfig, session.chat_config_id)
+            from govdesk.chat.service import last_message
+
+            latest_msg = await last_message(db, session_id)
+            has_attachments = bool(latest_msg and latest_msg.attachments)
 
         # Guardrails: Eingabe VOR dem Sprachmodell prüfen.
         guard_reason = check_input(question, guardrails)
@@ -136,8 +214,8 @@ async def stream_answer(
                     messages = [{"role": "system", "content": base_system}, *history]
                     provider = llm_provider_from_config(cfg)
                     heartbeat = asyncio.get_event_loop().time()
-                    async for token in provider.stream_chat(
-                        messages, model=model, temperature=temperature
+                    async for token in _stream_with_vision_fallback(
+                        provider, messages, model=model, temperature=temperature, cfg=cfg
                     ):
                         answer_parts.append(token)
                         yield _sse("token", html.escape(token))
@@ -155,8 +233,29 @@ async def stream_answer(
                     rerank=rerank,
                 )
 
-            if retrieval_enabled and not retrieval.context:
-                if not project.rag_fallback_enabled:
+            if retrieval_enabled and (retrieval is None or not retrieval.context):
+                if has_attachments:
+                    base_system = (
+                        f"{system_prompt}\n\n{ATTACHMENT_SYSTEM_PROMPT}"
+                        if system_prompt
+                        else ATTACHMENT_SYSTEM_PROMPT
+                    )
+                    guard_scope = scope_prompt(guardrails)
+                    if guard_scope:
+                        base_system = f"{base_system}\n\n{guard_scope}"
+                    messages = [{"role": "system", "content": base_system}, *history]
+                    provider = llm_provider_from_config(cfg)
+                    heartbeat = asyncio.get_event_loop().time()
+                    async for token in _stream_with_vision_fallback(
+                        provider, messages, model=model, temperature=temperature, cfg=cfg
+                    ):
+                        answer_parts.append(token)
+                        yield _sse("token", html.escape(token))
+                        now = asyncio.get_event_loop().time()
+                        if now - heartbeat > 15:
+                            heartbeat = now
+                            yield ": heartbeat\n\n"
+                elif not project.rag_fallback_enabled:
                     answer_parts.append(NO_SOURCES_ANSWER)
                     yield _sse("token", html.escape(NO_SOURCES_ANSWER))
                 else:
@@ -176,8 +275,8 @@ async def stream_answer(
                     messages = [{"role": "system", "content": base_system}, *history]
                     provider = llm_provider_from_config(cfg)
                     heartbeat = asyncio.get_event_loop().time()
-                    async for token in provider.stream_chat(
-                        messages, model=model, temperature=temperature
+                    async for token in _stream_with_vision_fallback(
+                        provider, messages, model=model, temperature=temperature, cfg=cfg
                     ):
                         answer_parts.append(token)
                         yield _sse("token", html.escape(token))
@@ -185,8 +284,10 @@ async def stream_answer(
                         if now - heartbeat > 15:
                             heartbeat = now
                             yield ": heartbeat\n\n"
-            elif retrieval_enabled:
-                base_system = system_prompt or SYSTEM_PROMPT
+            elif retrieval_enabled and retrieval is not None:
+                base_system = system_prompt or (
+                    ATTACHMENT_SYSTEM_PROMPT if has_attachments else SYSTEM_PROMPT
+                )
                 guard_scope = scope_prompt(guardrails)
                 if guard_scope:
                     base_system = f"{base_system}\n\n{guard_scope}"
@@ -202,8 +303,8 @@ async def stream_answer(
                 provider = llm_provider_from_config(cfg)
                 heartbeat = asyncio.get_event_loop().time()
 
-                async for token in provider.stream_chat(
-                    messages, model=model, temperature=temperature
+                async for token in _stream_with_vision_fallback(
+                    provider, messages, model=model, temperature=temperature, cfg=cfg
                 ):
                     answer_parts.append(token)
                     yield _sse("token", html.escape(token))

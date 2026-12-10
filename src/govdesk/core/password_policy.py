@@ -17,9 +17,23 @@ from govdesk.core.app_settings import get_all_settings
 # Kleine Sperrliste offensichtlich schwacher Passwörter (Kleinbuchstaben-Vergleich).
 # Kein Ersatz für einen vollständigen Abgleich (z. B. HIBP) — das ist ein Folgeschritt.
 _COMMON = {
-    "passwort", "password", "12345678", "123456789", "1234567890", "qwertz123",
-    "qwerty123", "passwort1", "password1", "admin123", "govdesk123", "willkommen",
-    "geheim123", "letmein123", "changeme123", "sommer2026", "winter2026",
+    "passwort",
+    "password",
+    "12345678",
+    "123456789",
+    "1234567890",
+    "qwertz123",
+    "qwerty123",
+    "passwort1",
+    "password1",
+    "admin123",
+    "govdesk123",
+    "willkommen",
+    "geheim123",
+    "letmein123",
+    "changeme123",
+    "sommer2026",
+    "winter2026",
 }
 
 
@@ -43,7 +57,7 @@ async def load_policy(db: AsyncSession) -> PasswordPolicy:
     raw_len = s.get("pw_min_length")
     try:
         min_length = max(8, int(raw_len)) if raw_len is not None else 12
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         min_length = 12
     return PasswordPolicy(
         min_length=min_length,

@@ -51,8 +51,9 @@ services:
       GOVDESK_SECRET_KEY: ${GOVDESK_SECRET_KEY:?GOVDESK_SECRET_KEY muss gesetzt sein (siehe .env.example)}
       GOVDESK_DATABASE_URL: postgresql+psycopg://govdesk:${POSTGRES_PASSWORD:-govdesk}@postgres:5432/govdesk
       GOVDESK_QDRANT_URL: http://qdrant:6333
-      # Ollama läuft extern und wird per IP verbunden — in .env setzen (siehe .env.example)
-      GOVDESK_OLLAMA_BASE_URL: ${GOVDESK_OLLAMA_BASE_URL:?GOVDESK_OLLAMA_BASE_URL muss gesetzt sein, z. B. http://192.168.1.10:11434}
+      # Initialwert für lokales Ollama; LLM-Schnittstelle & alle weiteren Dienste
+      # werden im Einrichtungs-Wizard verschlüsselt in der DB gepflegt.
+      GOVDESK_OLLAMA_BASE_URL: ${GOVDESK_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       GOVDESK_OLLAMA_API_KEY: ${GOVDESK_OLLAMA_API_KEY:-}
       GOVDESK_RERANKER_URL: http://reranker:80
       GOVDESK_COOKIE_SECURE: ${GOVDESK_COOKIE_SECURE:-false}

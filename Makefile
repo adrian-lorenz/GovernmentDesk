@@ -5,13 +5,13 @@
 # GovDesk — lokale Entwicklung (macOS/Linux)
 # Einstieg:  make setup  →  make dev
 
-COMPOSE := docker compose -f docker-compose.yml -f docker-compose.dev.yml
+COMPOSE := docker compose -f docker-compose.dev.yml
 DIENSTE := postgres qdrant reranker
 
 .DEFAULT_GOAL := hilfe
 
 .PHONY: hilfe setup dienste ollama-check migrate seed dev app worker \
-        test lint smoke stop status logs sauber
+        test test-a11y lint smoke stop status logs sauber
 
 hilfe: ## Diese Übersicht anzeigen
 	@echo "GovDesk — verfügbare Kommandos:"
@@ -20,17 +20,17 @@ hilfe: ## Diese Übersicht anzeigen
 setup: ## Erstinstallation: Abhängigkeiten, .env, Dienste, Migrationen, Modelle
 	uv sync
 	@test -f .env || (cp .env.example .env \
-	  && sed -i '' 's|^GOVDESK_DATABASE_URL=.*|GOVDESK_DATABASE_URL=postgresql+psycopg://govdesk:govdesk@localhost:5434/govdesk|' .env \
+	  && sed -i '' 's|^GOVDESK_DATABASE_URL=.*|GOVDESK_DATABASE_URL=postgresql+psycopg://govdesk:govdesk@localhost:5434/govdesk_dev|' .env \
 	  && sed -i '' "s|^GOVDESK_SECRET_KEY=.*|GOVDESK_SECRET_KEY=$$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')|" .env \
-	  && echo "→ .env angelegt (Postgres-Port 5434, zufälliger Secret-Key)")
+	  && echo "→ .env angelegt (Postgres-Port 5434, DB govdesk_dev, zufälliger Secret-Key)")
 	$(MAKE) dienste
 	@sleep 3
 	$(MAKE) migrate
 	$(MAKE) ollama-check
 	@echo "✅ Fertig. Weiter mit:  make dev   →  http://localhost:8000"
 
-dienste: ## Postgres, Qdrant und Reranker starten (Docker)
-	GOVDESK_SECRET_KEY=dev $(COMPOSE) up -d $(DIENSTE)
+dienste: ## Postgres (Dev-DB), Qdrant und Reranker starten (Docker)
+	$(COMPOSE) up -d $(DIENSTE)
 
 ollama-check: ## Prüfen, ob Ollama läuft und Modelle vorhanden sind
 	@curl -sf --max-time 2 http://localhost:11434/api/version >/dev/null \
@@ -63,6 +63,9 @@ test: ## Ruff, mypy und Unit-Tests
 	uv run ruff check src tests scripts
 	uv run mypy
 	uv run pytest tests/unit -q
+
+test-a11y: ## Barrierefreiheit in Chromium prüfen
+	uv run npm --prefix tests/accessibility test
 
 lint: ## Nur Linting inkl. REUSE-Lizenzprüfung
 	uv run ruff check src tests scripts

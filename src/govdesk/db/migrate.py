@@ -22,6 +22,20 @@ def run_migrations() -> None:
     print("Migrationen angewendet.")
 
 
+def _is_already_exists_error(exc: BaseException) -> bool:
+    """Prüft die gesamte Exception-Kette (inkl. procrastinate ConnectorException.__cause__)."""
+    current: BaseException | None = exc
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if type(current).__name__ in {"DuplicateObject", "DuplicateTable"}:
+            return True
+        if "already exists" in str(current).lower():
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
 async def _apply_procrastinate_schema() -> None:
     from procrastinate.exceptions import AlreadyEnqueued  # noqa: F401 — sanity import
 
@@ -31,5 +45,5 @@ async def _apply_procrastinate_schema() -> None:
         try:
             await queue.schema_manager.apply_schema_async()
         except Exception as exc:  # Schema existiert bereits
-            if "already exists" not in str(exc):
+            if not _is_already_exists_error(exc):
                 raise

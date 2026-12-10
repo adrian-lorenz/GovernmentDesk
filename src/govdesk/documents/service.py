@@ -28,9 +28,7 @@ async def load_chunk_context(
         select(DocumentChunk)
         .where(
             DocumentChunk.document_id == document_id,
-            DocumentChunk.chunk_index.in_(
-                [chunk_index - 1, chunk_index, chunk_index + 1]
-            ),
+            DocumentChunk.chunk_index.in_([chunk_index - 1, chunk_index, chunk_index + 1]),
         )
         .order_by(DocumentChunk.chunk_index)
     )
@@ -98,9 +96,11 @@ async def enqueue_ingest(document: Document) -> None:
 
 async def delete_document_full(db: AsyncSession, project: Project, document: Document) -> None:
     """Entfernt Dokument vollständig: Qdrant-Punkte, Datei, DB-Zeile (Chunks kaskadieren)."""
+    from govdesk.core.app_settings import get_runtime_config
     from govdesk.rag.vectorstore import VectorStore
 
-    store = VectorStore()
+    cfg = await get_runtime_config(db)
+    store = VectorStore(cfg.qdrant_url)
     try:
         await store.delete_document(project.qdrant_collection, document.id)
     finally:

@@ -1,69 +1,67 @@
 {# SPDX-FileCopyrightText: 2026 GovDesk-Mitwirkende #}
 {# SPDX-License-Identifier: EUPL-1.2 #}
 {# Quellen-Modal: PDF-Seite mit markierter Fundstelle oder Text-Ausschnitt. #}
-<div class="gd-overlay" data-gd-dismissable role="dialog" aria-modal="true"
-     aria-labelledby="gd-quelle-titel">
-  <div class="gd-dialog gd-dialog-wide">
-    <div class="gd-quelle-kopf">
-      <div class="gd-grow min-width-0">
-        <h2 id="gd-quelle-titel" class="kern-heading-small"><i aria-hidden="true">description</i> {{ document.filename }}</h2>
-        <div class="kern-body--small gd-quelle-meta">
-          {% if target.heading_path %}<span>{{ target.heading_path }}</span>{% endif %}
-          {% if target.page_no %}<span><i aria-hidden="true">article</i> Seite {{ target.page_no }}</span>{% endif %}
-        </div>
+<dialog class="gd-dialog gd-dialog-wide" data-gd-preview aria-labelledby="gd-quelle-titel">
+  <div class="gd-quelle-kopf">
+    <div class="gd-grow min-width-0">
+      <h2 id="gd-quelle-titel" class="kern-heading-small"><i aria-hidden="true">description</i> {{ document.filename }}</h2>
+      <div class="kern-body--small gd-quelle-meta">
+        {% if target.heading_path %}<span>{{ target.heading_path }}</span>{% endif %}
+        {% if target.page_no %}<span><i aria-hidden="true">article</i> Seite {{ target.page_no }}</span>{% endif %}
       </div>
-      {% if document.source_url %}
-      <a class="kern-btn kern-btn--secondary kern-btn--x-small" href="{{ document.source_url }}" target="_blank" rel="noopener">
-        <i aria-hidden="true">open_in_new</i><span class="kern-label">Original</span>
-      </a>
-      {% endif %}
-      <button type="button" class="gd-icon-btn" data-gd-dismiss title="Schließen">
-        <i>close</i>
-      </button>
     </div>
-
-    <div class="gd-quelle-body">
-    {% if page_highlight %}
-      <figure class="gd-pdf-figur" style="margin: 0; aspect-ratio: {{ page_highlight.aspect_ratio }};">
-        <img class="gd-pdf-bild" src="{{ page_highlight.image_data_uri }}"
-             alt="Seite {{ target.page_no }} von {{ document.filename }}">
-        {% for r in page_highlight.rects %}
-        <span class="gd-pdf-mark"
-              style="left:{{ (r.left * 100) }}%;top:{{ (r.top * 100) }}%;width:{{ (r.width * 100) }}%;height:{{ (r.height * 100) }}%;"></span>
-        {% endfor %}
-      </figure>
-      {% if not page_highlight.rects %}
-      <p class="kern-body--small kern-body--muted gd-quelle-hinweis">
-        <i aria-hidden="true">info</i> Die genaue Fundstelle konnte auf der Seite nicht automatisch markiert werden —
-        der zitierte Abschnitt ist unten hervorgehoben.
-      </p>
-      <div class="gd-quelle-text">
-        <mark>{{ target.text }}</mark>
-      </div>
-      {% endif %}
-    {% elif bild_vorschau %}
-      {# Bilddokument (OCR): Original-Bild als Vorschau, darunter der erkannte Text. #}
-      <figure class="gd-pdf-figur" style="margin: 0">
-        <img class="gd-pdf-bild" loading="lazy"
-             src="/projects/{{ project.id }}/documents/{{ document.id }}/vorschau"
-             alt="Vorschau von {{ document.filename }}">
-      </figure>
-      <p class="kern-body--small kern-body--muted gd-quelle-hinweis">
-        <i aria-hidden="true">document_scanner</i> Per OCR erkannter Text (zitierter Abschnitt hervorgehoben):
-      </p>
-      <div class="gd-quelle-text">
-        {% if before %}<p class="gd-quelle-umfeld">…{{ before.text[-320:] }}</p>{% endif %}
-        <mark>{{ target.text }}</mark>
-        {% if after %}<p class="gd-quelle-umfeld">{{ after.text[:320] }}…</p>{% endif %}
-      </div>
-    {% else %}
-      {# Kein PDF (oder Vorschau nicht möglich): Text im Kontext der Nachbar-Chunks. #}
-      <div class="gd-quelle-text">
-        {% if before %}<p class="gd-quelle-umfeld">…{{ before.text[-320:] }}</p>{% endif %}
-        <mark>{{ target.text }}</mark>
-        {% if after %}<p class="gd-quelle-umfeld">{{ after.text[:320] }}…</p>{% endif %}
-      </div>
+    {% if document.source_url %}
+    <a class="kern-btn kern-btn--secondary kern-btn--x-small" href="{{ document.source_url }}" target="_blank" rel="noopener">
+      <i aria-hidden="true">open_in_new</i><span class="kern-label">Original</span>
+    </a>
     {% endif %}
-    </div>
+    <button type="button" class="gd-icon-btn" data-gd-dismiss aria-label="Vorschau schließen" title="Schließen" autofocus>
+      <i aria-hidden="true">close</i>
+    </button>
   </div>
-</div>
+
+  <div class="gd-quelle-body" role="region" aria-label="Vorschauinhalt" tabindex="0">
+  {% if page_highlight %}
+    <figure class="gd-pdf-figur" style="margin: 0; aspect-ratio: {{ page_highlight.aspect_ratio }};">
+      <img class="gd-pdf-bild" src="{{ page_highlight.image_data_uri }}"
+           alt="Seite {{ target.page_no }} von {{ document.filename }}">
+      {% for r in page_highlight.rects %}
+      <span class="gd-pdf-mark"
+            style="left:{{ (r.left * 100) }}%;top:{{ (r.top * 100) }}%;width:{{ (r.width * 100) }}%;height:{{ (r.height * 100) }}%;"></span>
+      {% endfor %}
+    </figure>
+    {% if not page_highlight.rects %}
+    <p class="kern-body--small kern-body--muted gd-quelle-hinweis">
+      <i aria-hidden="true">info</i> Die genaue Fundstelle konnte auf der Seite nicht automatisch markiert werden —
+      der zitierte Abschnitt ist unten hervorgehoben.
+    </p>
+    {% endif %}
+    <p class="kern-body--small gd-quelle-hinweis">Zitierter Abschnitt</p>
+    <div class="gd-quelle-text">
+      <mark>{{ target.text }}</mark>
+    </div>
+  {% elif bild_vorschau %}
+    {# Bilddokument (OCR): Original-Bild als Vorschau, darunter der erkannte Text. #}
+    <figure class="gd-pdf-figur" style="margin: 0">
+      <img class="gd-pdf-bild" loading="lazy"
+           src="/projects/{{ project.id }}/documents/{{ document.id }}/vorschau"
+           alt="Vorschau von {{ document.filename }}">
+    </figure>
+    <p class="kern-body--small kern-body--muted gd-quelle-hinweis">
+      <i aria-hidden="true">document_scanner</i> Per OCR erkannter Text (zitierter Abschnitt hervorgehoben):
+    </p>
+    <div class="gd-quelle-text">
+      {% if before %}<p class="gd-quelle-umfeld">…{{ before.text[-320:] }}</p>{% endif %}
+      <mark>{{ target.text }}</mark>
+      {% if after %}<p class="gd-quelle-umfeld">{{ after.text[:320] }}…</p>{% endif %}
+    </div>
+  {% else %}
+    {# Kein PDF (oder Vorschau nicht möglich): Text im Kontext der Nachbar-Chunks. #}
+    <div class="gd-quelle-text">
+      {% if before %}<p class="gd-quelle-umfeld">…{{ before.text[-320:] }}</p>{% endif %}
+      <mark>{{ target.text }}</mark>
+      {% if after %}<p class="gd-quelle-umfeld">{{ after.text[:320] }}…</p>{% endif %}
+    </div>
+  {% endif %}
+  </div>
+</dialog>

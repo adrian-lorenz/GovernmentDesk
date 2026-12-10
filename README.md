@@ -6,219 +6,219 @@ SPDX-License-Identifier: EUPL-1.2
 
 # GovernmentDesk
 
-<p align="center">
-  <strong>Souveräne KI für die öffentliche Verwaltung.</strong><br>
-  Eigene Dokumente, Gesetze und Webquellen erschließen – mit lokalen Modellen,
-  nachvollziehbaren Fundstellen und voller Kontrolle über die Infrastruktur.
-</p>
+**KI für die öffentliche Verwaltung mit nachvollziehbaren Quellen.**
 
-<p align="center">
-  <a href="LICENSE"><img alt="Lizenz: EUPL-1.2" src="https://img.shields.io/badge/Lizenz-EUPL--1.2-3154b8"></a>
-  <img alt="Python 3.14" src="https://img.shields.io/badge/Python-3.14-3154b8">
-  <img alt="Self-hosted" src="https://img.shields.io/badge/Betrieb-self--hosted-0f7b6c">
-  <img alt="Keine Telemetrie" src="https://img.shields.io/badge/Telemetrie-keine-0f7b6c">
-</p>
+GovernmentDesk macht interne Dokumente und Webquellen im Chat durchsuchbar.
+So können Mitarbeitende etwa nach einem Schritt in der digitalen Aktenführung
+fragen und den einschlägigen Abschnitt im Leitfaden direkt öffnen. Die Software
+lässt sich selbst betreiben. Modelle, Quellen und Rechte werden pro Projekt
+eingerichtet.
 
-![GovernmentDesk: wiederverwendbare RAG- und Modellchat-Profile](docs/screenshots/chat-profiles.jpg)
+[Schnellstart](#schnellstart) · [Funktionen](#funktionen) · [Einblicke](#einblicke-in-die-oberfläche) · [Barrierefreiheit](#barrierefreiheit) · [Betrieb](#betrieb) · [Mitmachen](#mitmachen)
 
-GovernmentDesk ist eine Open-Source-Plattform für Behörden und öffentliche Einrichtungen,
-die generative KI nicht als Blackbox betreiben wollen. Dokumente und externe Quellen
-werden projektbezogen verarbeitet, lokal eingebettet und in Chats mit anklickbaren
-Belegen nutzbar gemacht. Modelle können vollständig über Ollama laufen; alternativ
-lassen sich kontrolliert OpenAI-kompatible Endpunkte anbinden.
+![Chat zur digitalen Aktenführung mit einer Frage, einer Antwort in drei Schritten und zwei Fundstellen in der Quellenleiste](docs/screenshots/chat-mit-quellen.webp)
 
-> **Projektstatus:** GovernmentDesk wird aktiv entwickelt. Die Kernstrecke von Ingestion,
-> Retrieval und Quellenprüfung bis zu Rollen, Administration und Betrieb ist
-> funktionsfähig; vor einem Produktionseinsatz sind eigene Sicherheits-, Datenschutz-
-> und Lasttests erforderlich.
-
-## Warum GovernmentDesk?
-
-| | |
-|---|---|
-| 🏛️ **Für Verwaltung gedacht** | Projekte, Rollen, OIDC, Audit-Log, API-Keys und eine Oberfläche nach dem [KERN UX-Standard](https://www.kern-ux.de/) statt eines Demo-Chatfensters. |
-| 🔎 **Nachvollziehbar statt magisch** | Antworten verlinken direkt auf Fundstellen. Projekt-Admins sehen Rang, Score und den tatsächlich verwendeten Retrieval-Chunk. |
-| 🔐 **Souverän betreibbar** | Self-hosted, ohne Telemetrie und ohne CDN. Lokale Modelle und Offline-Betrieb nach einmaliger Bereitstellung der Modellartefakte. |
-| 🔌 **Wissen bleibt aktuell** | Upload, REST-API, Internet-Agent, periodischer Sync und Connectoren münden in dieselbe kontrollierte Wissensbasis. |
-
-## Drei klar getrennte Chatmodi
-
-| Modus | Verhalten | Kennzeichnung |
-|---|---|---|
-| **RAG** | Antwortet aus ausgewählten Projektquellen und zitiert die verwendeten Chunks. | Anklickbare Quellen und optional Admin-Retrieval-Details |
-| **RAG mit Fallback** | Nutzt Modellwissen nur, wenn keine passende Projektquelle gefunden wurde. | Deutlicher Hinweis im Antworttext und in der Quellenleiste |
-| **Modellchat** | Überspringt Retrieval vollständig und arbeitet wie ein normaler LLM-Chat. | Profilbadge und Hinweis „Wissensbasis ausgeschaltet“ |
-
-Der Fallback wird pro Projekt konfiguriert, der Modellchat zusätzlich plattformweit
-freigegeben. Damit entscheidet nicht das Modell, wann es ohne Projektwissen antworten
-darf, sondern die Organisation.
-
-## Von der Quelle bis zur belegten Antwort
-
-1. **Wissen aufnehmen** – PDF, DOCX, ODT, TXT, Markdown, HTML, Webquellen,
-   REST-API oder Connector.
-2. **Verarbeiten** – Parsing, optionales OCR, semantische Chunks und Embeddings
-   laufen nachvollziehbar über die Warteschlange.
-3. **Suchen** – Qdrant liefert Kandidaten; optional bewertet ein Reranker die
-   relevantesten Textstellen neu.
-4. **Antworten** – Das Sprachmodell erhält nur den freigegebenen Projektkontext.
-5. **Prüfen** – Nutzende öffnen Fundstellen direkt; Admins sehen Retrieval-Ränge,
-   Scores und Prompt-Chunks.
-
-```mermaid
-flowchart LR
-    A["Dokumente · Web · Connectoren"] --> B["Parser & semantische Chunks"]
-    B --> C["Embeddings"]
-    C --> D["Qdrant"]
-    Q["Frage"] --> E["Retrieval & Reranking"]
-    D --> E
-    E --> F["LLM mit Projektkontext"]
-    F --> G["Antwort + anklickbare Quellen"]
-```
-
-## Produkt-Einblick
-
-![RAG- und Modellchat-Profile](docs/screenshots/chat-profiles.jpg)
-
-System-Prompt, Modell, Temperatur, Sammlungen, Reranker und RAG-Modus lassen
-sich als wiederverwendbare Profile konfigurieren. Der Gesetze-Connector kann
-Bundesgesetze aus dem täglich aktualisierten
-[QuantLaw-Archiv](https://github.com/QuantLaw/gesetze-im-internet) auswählen,
-Chunks vorab prüfen und inkrementell synchronisieren.
-
-## Funktionsumfang
-
-- **Projekt- und Rechteverwaltung:** Eigentümer, Administratoren, Bearbeiter und Betrachter
-- **Dokument-Ingestion:** PDF, DOCX, ODT, TXT, Markdown und HTML; Upload oder REST-API
-- **OCR für Scans und Bilder:** optional über ein lokales Vision-Modell
-- **RAG-Pipeline:** Qdrant, bge-m3-Embeddings und optional bge-reranker-v2-m3
-- **Quellenprüfung:** anklickbare Passagen sowie Admin-Diagnose mit Rang, Score und Inhalt
-- **Internet-Agent:** klassisches oder KI-geführtes Crawling mit periodischem Re-Crawl
-- **Connectoren:** aktuell Nextcloud und Bundesgesetze aus dem QuantLaw-Archiv
-- **Chat-Profile:** Modell, Prompt, Temperatur, Top-K, Reranking und Sammlungen pro Projekt
-- **Provider:** Ollama lokal/Cloud und OpenAI-kompatible Endpunkte
-- **Identität und Betrieb:** lokale Nutzerverwaltung, Keycloak/OIDC, Audit-Log,
-  API-Keys, Import/Export, Einrichtungs-Wizard und Hell-/Dunkelmodus
+*Beispielansicht. Die Quellenleiste führt zu den Passagen, auf denen die Antwort beruht.*
 
 ## Schnellstart
 
-```bash
-cp .env.example .env    # Werte anpassen (mindestens GovernmentDesk_SECRET_KEY)
-docker compose up -d --wait
-# Erststart: http://localhost:8000 → Einrichtungs-Wizard
+Sie benötigen **Docker Compose** und einen aus dem App-Container erreichbaren
+**Ollama-Dienst für Embeddings**. Für die Antwortgenerierung können Sie im
+Einrichtungsassistenten Ollama oder einen anderen unterstützten Anbieter wählen.
+
+1. Stellen Sie auf dem Ollama-Host `bge-m3` bereit. Wenn auch die Antworten lokal
+   erzeugt werden sollen, laden Sie zusätzlich ein Chatmodell.
+
+   ```bash
+   ollama pull bge-m3
+   ollama pull gemma3:4b
+   ```
+
+2. Legen Sie bei einer frischen Installation die `.env` an und erzeugen Sie
+   einen Schlüssel für `GOVDESK_SECRET_KEY`.
+
+   ```bash
+   cp .env.example .env
+   python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+   ```
+
+   Tragen Sie den erzeugten Schlüssel und die erreichbare Adresse des
+   Ollama-Dienstes als `GOVDESK_OLLAMA_BASE_URL` in die Datei ein.
+   Bei Docker Desktop ist `http://host.docker.internal:11434` eine
+   mögliche Adresse für Ollama auf dem Host.
+
+3. Starten Sie den Stack und öffnen Sie [GovernmentDesk im Browser](http://localhost:8000).
+
+   ```bash
+   docker compose up -d --wait
+   ```
+
+   Der Einrichtungsassistent prüft Dienste und Modelle und legt das erste
+   Administratorkonto an.
+
+Öffnen Sie anschließend **Projekte → Neues Projekt**. Laden Sie ein Dokument in
+die **Wissensbasis**, warten Sie auf die Verarbeitung und stellen Sie im **Chat**
+eine Frage zum Inhalt.
+
+## Funktionen
+
+| Bereich | Was Sie damit tun können |
+| --- | --- |
+| **Wissensbasis** | Dateien wie PDF, DOCX, ODT, XLSX, PPTX, TXT, Markdown und HTML hochladen. Quellen per [REST-API](http://localhost:8000/api/docs), Internet-Agent oder Connector ergänzen und synchronisieren. |
+| **Quellenprüfung** | Die verwendete Passage aus dem Chat öffnen. In der Projektverwaltung stehen zusätzlich Rang, Bewertung und Text der gefundenen Abschnitte zur Verfügung. |
+| **Modelle und Profile** | Modell, Prompt, Temperatur, Sammlungen und Suchparameter in wiederverwendbaren Chatprofilen festlegen. |
+| **Verwaltung** | Rollen pro Projekt vergeben, lokale Konten oder OIDC verwenden, API-Schlüssel verwalten und Vorgänge im Audit-Log nachvollziehen. |
+
+Zu den Connectors gehören Nextcloud, Notion und Bundesgesetze aus dem
+[QuantLaw-Archiv](https://github.com/QuantLaw/gesetze-im-internet). Für Scans und
+Bilder steht optional OCR über ein Vision-Modell zur Verfügung.
+
+Für die Antwortgenerierung stehen Ollama lokal und in der Cloud, Mistral Cloud,
+Privatemode.ai, TrustedTokens, Melious AI, STACKIT AI Model Serving und
+Hetzner AI Inference zur Auswahl. Eigene OpenAI-kompatible Endpunkte lassen
+sich ebenfalls konfigurieren.
+
+### Chatmodi
+
+| Modus | Verhalten |
+| --- | --- |
+| **Chat mit Wissensbasis (RAG)** | Sucht in den ausgewählten Projektquellen und belegt die Antwort mit Fundstellen. |
+| **RAG mit Modellwissen als Fallback** | Greift auf Modellwissen zurück, wenn die Suche keine passende Projektquelle findet. Die Oberfläche kennzeichnet diesen Fall. |
+| **Modellchat** | Sendet die Frage direkt an das Modell. Die Oberfläche zeigt an, dass die Projekt-Wissensbasis ausgeschaltet ist. |
+
+Der Fallback wird pro Projekt konfiguriert. Für Modellchats gibt es zusätzlich
+eine plattformweite Freigabe.
+
+### Von der Datei zur Fundstelle
+
+Der Worker extrahiert Text, zerlegt ihn in Abschnitte und erstellt Embeddings.
+Qdrant liefert passende Abschnitte zur Frage. Ein optionaler Reranker sortiert
+die Treffer neu, bevor das Sprachmodell den Projektkontext erhält.
+
+```mermaid
+flowchart LR
+    A["Dateien, Webquellen und Connectoren"] --> B["Textabschnitte und Embeddings"]
+    B --> C["Qdrant"]
+    Q["Frage"] --> D["Suche und optionales Reranking"]
+    C --> D
+    D --> E["Sprachmodell"]
+    E --> F["Antwort mit Fundstellen"]
 ```
 
-Für die lokale Entwicklung mit Autoreload:
+## Einblicke in die Oberfläche
 
-```bash
-make setup    # einmalig: Abhängigkeiten, .env, Dienste, Migrationen
-make dev      # App (mit Autoreload) + Worker — http://localhost:8000
-```
+Die Screenshots zeigen die aktuelle Anwendung mit fiktiven Projekten und Dokumenten.
 
-Der Wizard prüft Dienste und Modelle und legt das erste Admin-Konto an.
+### Startseite
 
-## Entwicklung
+![Startseite mit der Schaltfläche „Zu den Projekten“ und drei Schritten vom Projekt zur Frage im Chat](docs/screenshots/startseite.webp)
 
-Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker und — auf macOS —
-ein natives [Ollama](https://ollama.com) für die Apple-GPU. Unter Linux kann
-Ollama als Compose-Dienst laufen.
+### Projektübersicht
 
-Alle weiteren Kommandos zeigt `make hilfe` (u. a. `make seed` für Demo-Daten,
-`make test`, `make smoke`, `make stop`). Ohne make:
+![Beispielprojekte mit Beschreibung, Dokumentenzahl, Mitgliedern und Datum der letzten Nutzung](docs/screenshots/projektuebersicht.webp)
 
-```bash
-uv sync
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres qdrant reranker
-uv run GovernmentDesk migrate
-uv run GovernmentDesk serve --reload       # App auf http://localhost:8000
-uv run GovernmentDesk worker               # Job-Worker (zweites Terminal)
-```
+### Dokumenteditor
 
-## Betrieb (Produktion)
+![Dokumenteditor mit einem Leitfaden auf einer A4-Seite, gruppierten Formatierungswerkzeugen und Schaltflächen zum Speichern und Exportieren](docs/screenshots/dokumenteditor.webp)
 
-### Reverse-Proxy & TLS
+### Fundstelle im Dunkelmodus
 
-GovernmentDesk gehört hinter einen TLS-terminierenden Reverse-Proxy. Für SSE-Streaming
-(Chat) muss Response-Buffering aus sein — nginx-Beispiel:
+![Geöffnete Quellenvorschau mit Dateiname, Seitenzahl und markiertem Textabschnitt](docs/screenshots/fundstelle-dunkel.webp)
+
+## Barrierefreiheit
+
+Die Oberfläche nutzt das [KERN-Designsystem](https://www.kern-ux.de/) und bietet
+einen Sprunglink zum Hauptinhalt, sichtbare Tastaturfokusse, beschriftete
+Navigation und einen Hell- und Dunkelmodus. Dialoge lassen sich mit Escape
+schließen. Die zitierte Passage steht in der PDF-Quellenvorschau auch als Text bereit.
+
+`make test-a11y` prüft Startseite, Anmeldung, Projektübersicht und Chat mit
+**axe-core** in beiden Farbschemata. **Playwright** testet außerdem den Sprunglink,
+den Fokus nach einem Seitenwechsel, die Tastaturbedienung der Dialoge und den
+Chat bei 320 Pixeln. Der Testserver rendert die produktiven Templates mit
+Beispieldaten und benötigt keine Datenbank oder Modelldienste. Die Tests
+ergänzen manuelle Prüfungen mit Screenreadern.
+
+Die Installation der Testwerkzeuge steht in der
+[Anleitung für Mitwirkende](CONTRIBUTING.md#barrierefreiheit-im-browser).
+
+## Betrieb
+
+GovernmentDesk besteht aus einer FastAPI- und HTMX-Anwendung, einem Worker
+für Hintergrundaufgaben, PostgreSQL, Qdrant und dem optional nutzbaren
+Reranker. Compose verwaltet App, Worker und Infrastruktur. Modell- und
+Identitätsdienste werden separat angebunden.
+
+### TLS und Streaming
+
+Setzen Sie für den Produktionsbetrieb einen TLS-terminierenden Reverse-Proxy
+ein und aktivieren Sie `GOVDESK_COOKIE_SECURE=true`. Der Proxy muss die
+gestreamten Chatantworten ohne Pufferung weiterleiten. Die folgende
+nginx-Konfiguration zeigt die dafür nötigen Einstellungen.
 
 ```nginx
 location / {
     proxy_pass http://127.0.0.1:8000;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_buffering off;          # wichtig für SSE
+    proxy_buffering off;
     proxy_read_timeout 300s;
 }
 ```
 
-`GovernmentDesk_COOKIE_SECURE=true` setzen (Standard) und `GovernmentDesk_SECRET_KEY`
-mit `python3 -c "import secrets; print(secrets.token_urlsafe(48))"` erzeugen.
+Verwenden Sie ein eigenes `POSTGRES_PASSWORD` und sichern Sie PostgreSQL,
+Qdrant, die Dateiablage und `GOVDESK_SECRET_KEY`. Sensible
+Laufzeiteinstellungen werden verschlüsselt in PostgreSQL gespeichert.
+Die Hinweise zur Meldung von Schwachstellen stehen in der [SECURITY.md](SECURITY.md).
 
-### Modelle vorab laden / Offline-Betrieb
+### Lokale Modelle und Offline-Betrieb
 
-Beim ersten Start werden Modelle heruntergeladen (bge-m3 ≈ 1,2 GB,
-gemma3:4b ≈ 3,3 GB, Reranker ≈ 2,3 GB). Für Air-Gap-Umgebungen:
+Halten Sie die verwendeten Container-Images und Modellartefakte vor der
+Inbetriebnahme bereit. Laden Sie Chat- und Embedding-Modelle auf dem
+Ollama-Host vorab. Dessen Hardware und Modellablage werden dort verwaltet.
+Der Reranker nutzt das Compose-Volume `reranker_cache`. Für den Offline-Betrieb
+stellen Sie dort die benötigten Gewichte vorab bereit und setzen
+`HF_HUB_OFFLINE=1` im Reranker-Container.
 
-```bash
-docker compose exec ollama ollama pull bge-m3
-docker compose exec ollama ollama pull gemma3:4b
-# Reranker-Cache liegt im Volume "reranker_cache"; vorbefüllen und
-# HF_HUB_OFFLINE=1 setzen, dann findet kein Download mehr statt.
-```
+### Anmeldung über OIDC
 
-Alle Modell-Caches liegen in benannten Docker-Volumes und überleben Updates.
+Richten Sie einen erreichbaren Identitätsanbieter wie Keycloak ein. Issuer,
+Client-ID und Client-Secret lassen sich im Einrichtungsassistenten oder unter
+**Einstellungen → Anmeldung** hinterlegen. Die Redirect-URI des OIDC-Clients
+lautet bei der Beispieldomain `https://govdesk.example.de/auth/oidc/callback`.
+Bei einer nativen Installation können die Optionen aus der
+[Beispielkonfiguration](.env.example) auch über Umgebungsvariablen gesetzt werden.
 
-### GPU
-
-Ollama profitiert stark von einer GPU. NVIDIA-Beispiel im Compose-Override:
-
-```yaml
-services:
-  ollama:
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
-```
-
-### Keycloak / SSO
+Ein erstes Administratorkonto lässt sich bei Bedarf über die Kommandozeile anlegen.
 
 ```bash
-GovernmentDesk_OIDC_ENABLED=true
-GovernmentDesk_OIDC_ISSUER=https://keycloak.example.de/realms/behoerde
-GovernmentDesk_OIDC_CLIENT_ID=GovernmentDesk
-GovernmentDesk_OIDC_CLIENT_SECRET=…
-#GovernmentDesk_LOCAL_LOGIN_ENABLED=false   # nur SSO zulassen
+docker compose exec app govdesk createadmin --username admin
 ```
-
-Redirect-URI im Keycloak-Client: `https://GovernmentDesk.example.de/auth/oidc/callback`.
-Zum Ausprobieren: `docker compose --profile keycloak up -d` startet ein
-Keycloak mit Demo-Realm (siehe `deploy/keycloak/`).
-
-### Headless-Administration
-
-```bash
-docker compose exec app GovernmentDesk createadmin --username admin   # ohne Wizard
-./scripts/smoke_test.sh                                        # End-to-End-Check
-```
-
-## Technik
-
-Python 3.14 · FastAPI · HTMX · PostgreSQL · Qdrant · Ollama · procrastinate ·
-Text-Embeddings-Inference (Reranker) · Docker Compose
 
 ## Mitmachen
 
-GovernmentDesk ist bewusst als Open-Source-Baustein für souveräne Verwaltungs-KI angelegt.
-Fehlerberichte, Ideen für weitere Fach-Connectoren, Dokumentation und Pull Requests
-sind willkommen. Vor größeren Änderungen empfiehlt sich ein Issue, damit Architektur
-und Sicherheitsanforderungen früh abgestimmt werden können.
+Starten Sie die isolierte Entwicklungsumgebung direkt mit Compose oder
+verwenden Sie Python 3.14 und `uv` für die lokale Entwicklung mit Autoreload.
 
-Geplante Themen und offene Ausbaupfade stehen in der [ROADMAP.md](ROADMAP.md).
+```bash
+docker compose -f docker-compose.dev.yml up --build
+```
+
+```bash
+make setup
+make dev
+```
+
+| Befehl | Zweck |
+| --- | --- |
+| `make hilfe` | Verfügbare Entwicklungsbefehle anzeigen |
+| `make test` | Linting, Typprüfung und Unit-Tests ausführen |
+| `make test-a11y` | Barrierefreiheit in Chromium prüfen |
+| `make smoke` | Den Test gegen eine laufende, eingerichtete Instanz ausführen |
+
+In der [Anleitung für Mitwirkende](CONTRIBUTING.md) stehen der Entwicklungsablauf
+und die Testeinrichtung. Geplante Arbeiten sind in der [Roadmap](ROADMAP.md) erfasst.
 
 ## Lizenz
 
-[EUPL-1.2](LICENSE) — Lizenz der Europäischen Union, geeignet für Software der öffentlichen Hand.
+GovernmentDesk steht unter der [European Union Public Licence 1.2](LICENSE).

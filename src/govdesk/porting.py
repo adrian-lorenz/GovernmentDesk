@@ -28,19 +28,46 @@ from govdesk.projects.service import create_project
 logger = logging.getLogger(__name__)
 
 FORMAT_VERSION = 1
+MAX_ARCHIVE_FILES = 500
+MAX_UNCOMPRESSED_BYTES = 500 * 1024 * 1024  # 500 MB entpackt
+MAX_SINGLE_FILE_BYTES = 100 * 1024 * 1024  # 100 MB je Datei
+
+
+def _validate_archive_safety(zf: zipfile.ZipFile) -> None:
+    """Schutz vor ZIP-Bomben und Pfad-Traversal beim Projekt-Import."""
+    infos = zf.infolist()
+    if len(infos) > MAX_ARCHIVE_FILES:
+        raise ValueError(f"Archiv enthält zu viele Einträge (max. {MAX_ARCHIVE_FILES}).")
+    total_size = 0
+    for info in infos:
+        name = info.filename
+        if name.startswith(("/", "\\")) or ".." in name.replace("\\", "/").split("/"):
+            raise ValueError(f"Unzulässiger Pfad im Archiv: {name}")
+        if info.file_size > MAX_SINGLE_FILE_BYTES:
+            raise ValueError(f"Datei „{name}“ im Archiv überschreitet 100 MB.")
+        total_size += info.file_size
+        if total_size > MAX_UNCOMPRESSED_BYTES:
+            raise ValueError("Entpackte Archivgröße überschreitet das Limit von 500 MB.")
+
+
+def _safe_zip_read(
+    zf: zipfile.ZipFile, member: str, max_bytes: int = MAX_SINGLE_FILE_BYTES
+) -> bytes:
+    """Liest einen ZIP-Eintrag größenbegrenzt (auch bei manipulierten Headern)."""
+    with zf.open(member) as handle:
+        data = handle.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"Archiv-Eintrag „{member}“ überschreitet das Größenlimit.")
+    return data
 
 
 async def export_project_archive(db: AsyncSession, project: Project) -> bytes:
     """Serialisiert Projekt, Sammlungen, Chat-Profile und Dokumente in ein ZIP."""
     collections = list(
-        (
-            await db.execute(select(Collection).where(Collection.project_id == project.id))
-        ).scalars()
+        (await db.execute(select(Collection).where(Collection.project_id == project.id))).scalars()
     )
     configs = list(
-        (
-            await db.execute(select(ChatConfig).where(ChatConfig.project_id == project.id))
-        ).scalars()
+        (await db.execute(select(ChatConfig).where(ChatConfig.project_id == project.id))).scalars()
     )
     documents = list(
         (await db.execute(select(Document).where(Document.project_id == project.id))).scalars()
@@ -124,10 +151,11 @@ async def import_project_archive(
     """Legt aus einem Archiv ein neues Projekt an. Gibt (Projekt, zu-ingestende
     Dokument-IDs) zurück — das Einreihen der Ingest-Jobs übernimmt der Aufrufer."""
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
-        manifest = json.loads(zf.read("manifest.json"))
-        collections = json.loads(zf.read("collections.json"))
-        configs = json.loads(zf.read("chat_configs.json"))
-        doc_meta = json.loads(zf.read("documents.json"))
+        _validate_archive_safety(zf)
+        manifest = json.loads(_safe_zip_read(zf, "manifest.json", 2 * 1024 * 1024))
+        collections = json.loads(_safe_zip_read(zf, "collections.json", 5 * 1024 * 1024))
+        configs = json.loads(_safe_zip_read(zf, "chat_configs.json", 5 * 1024 * 1024))
+        doc_meta = json.loads(_safe_zip_read(zf, "documents.json", 10 * 1024 * 1024))
 
         meta_project = manifest.get("project", {})
         project = await create_project(
@@ -189,7 +217,10 @@ async def import_project_archive(
 
         doc_ids: list[uuid.UUID] = []
         for meta in doc_meta:
-            payload = zf.read(f"documents/{meta['stored']}")
+            stored = str(meta["stored"])
+            if "/" in stored or "\\" in stored or ".." in stored:
+                raise ValueError(f"Unzulässiger Dokumentpfad im Archiv: {stored}")
+            payload = _safe_zip_read(zf, f"documents/{stored}")
             old_coll = meta.get("collection_id")
             coll_id = coll_map.get(old_coll) if old_coll else None
             try:
